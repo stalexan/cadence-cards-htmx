@@ -24,10 +24,13 @@ import (
 // built separately, and each extension comes in two halves that have to be
 // wired to the matching side.  Both parse with the same parser, so Render and
 // PlainText still cannot disagree about what the source means.  Neither value
-// carries per-document state, so both are shared by every request.
+// carries per-document state, so both are shared by every request.  The
+// extensions come from the New* constructors rather than goldmark's package
+// level GFMParser/GFMHTMLRenderer values, which 2.1.14 deprecated because an
+// extension instance must not be shared between parsers or renderers.
 var (
-	mdParser   = parser.New(parser.WithExtensions(extension.GFMParser))
-	mdRenderer = html.New(html.WithExtensions(extension.GFMHTMLRenderer))
+	mdParser   = parser.New(parser.WithExtensions(extension.NewGFMParser()))
+	mdRenderer = html.New(html.WithExtensions(extension.NewGFMHTMLRenderer()))
 )
 
 // Render converts markdown to sanitized HTML. On a rendering error the text
