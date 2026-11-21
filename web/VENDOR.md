@@ -12,10 +12,10 @@ Files we wrote ourselves (`app.css`, `app.js`, `favicon.svg`) are not listed.
 
 ## htmx.js
 
-- Version: 2.0.10
-- Source: https://unpkg.com/htmx.org@2.0.10/dist/htmx.js
-- SHA-256: 739498204ed3d437a37fd5ca3d16b1bda14e3b93353ea7440c7f129bd0bf93d5
-- Vendored: 2026-08-15
+- Version: 2.0.11
+- Source: https://unpkg.com/htmx.org@2.0.11/dist/htmx.js
+- SHA-256: 30612ca7e3d3baf407481f1798281c4481dcb93390a9722d328ce07290250426
+- Vendored: 2026-11-21
 - License: 0BSD
 
 The unminified `dist/htmx.js`, deliberately in place of `dist/htmx.min.js`: it costs ~114K of
