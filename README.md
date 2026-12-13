@@ -253,9 +253,10 @@ Two things worth knowing on a first run:
 - **`COOKIE_SECURE=false` is not optional over plain HTTP.** The app marks its session cookie
   `Secure` by default, and browsers silently drop `Secure` cookies on `http://`. Without this you
   will log in successfully and immediately land back on the login page.
-- **`CLAUDE_API_KEY` is optional.** Everything works without it except question generation and
-  chat, which show error bubbles. The startup log line includes `claudeConfigured` so you can tell
-  at a glance whether your key actually reached the process.
+- **`AI_API_KEY` is optional.** Everything works without it except the AI features (question
+  generation, chat, topic suggestion, card drafting), which show error bubbles. The startup log line
+  includes `aiProvider` and `aiConfigured`, so you can tell at a glance whether your key actually
+  reached the process. (`CLAUDE_API_KEY`, the older name, still works.)
 
 The database is created on first run, including its schema — there is no separate migration step.
 
@@ -309,7 +310,7 @@ podman run --rm --name cadence-test -p 127.0.0.1:3001:3000 -v cadence-test-data:
   -e COOKIE_SECURE=false -e ENABLE_PUBLIC_REGISTRATION=true localhost/cadence-cards
 ```
 
-To pass only the key, use a bare `-e CLAUDE_API_KEY` (no value) with the variable set in your shell:
+To pass only the key, use a bare `-e AI_API_KEY` (no value) with the variable set in your shell:
 Podman copies it from there, which keeps the key out of your shell history. Don't use
 `--env-file .env`: it is written for `go run` (its `DB_PATH`, `PORT` and the like are wrong inside
 the container), and Podman's env-file reader keeps quotes as part of the value.
@@ -343,13 +344,17 @@ is the template for both places they come from:
 | --- | --- | --- | --- |
 | `PORT` | `3000` | app | The image sets `3000`, which the Quadlet unit publishes; effectively local-dev only. |
 | `DB_PATH` | `/data/cadence.db` | app | The image sets the volume path. Set `./dev.db` locally. |
-| `CLAUDE_API_KEY` | *(empty)* | app | Study-question generation and chat. Unset ⇒ those features return error bubbles; the rest of the app works. |
-| `CLAUDE_MODEL` | `claude-opus-5` | app | |
-| `CLAUDE_EFFORT` | `high` | app | Reasoning effort for the tutoring chat: `low`, `medium`, `high`, `xhigh`, or `max`. |
-| `CLAUDE_MAX_TOKENS` | `16000` | app | Caps thinking **and** reply together, so leave headroom — a tight value truncates the answer. Must be ≥ 1. |
-| `CLAUDE_QUESTION_MODEL` | *(empty)* | app | Model for question generation only — a small extraction task that a cheaper/faster model (e.g. `claude-haiku-4-5`) handles fine. Empty ⇒ `CLAUDE_MODEL`. |
-| `CLAUDE_QUESTION_EFFORT` | *(empty)* | app | Effort for question generation only. Empty ⇒ `CLAUDE_EFFORT`. |
-| `DISABLE_QUESTION_PREGEN` | `false` | app | Opt out of the nightly pre-generation batch (overnight API spend). Cards then always generate questions live. |
+| `AI_PROVIDER` | `anthropic` | app | `anthropic`, `mistral`, `openai`, or `openai-compatible` (any other server speaking the OpenAI chat-completions API — see [AI providers](#ai-providers)). |
+| `AI_API_KEY` | *(empty)* | app | Alias: `CLAUDE_API_KEY`. The AI features. Unset ⇒ they return error bubbles; the rest of the app works. Optional for `openai-compatible`, where a local server often needs none. |
+| `AI_MODEL` | per provider | app | Alias: `CLAUDE_MODEL`. Defaults: `claude-opus-5`, `mistral-medium-latest`, `gpt-5`; required for `openai-compatible`. |
+| `AI_BASE_URL` | per provider | app | API root, up to and including `/v1`. Preset for `mistral` and `openai`; required for `openai-compatible`; rejected for `anthropic`. |
+| `AI_ASSISTANT_NAME` | per provider | app | What the UI calls the assistant ("Chat with …"): `Claude`, `Mistral`, `ChatGPT`, or `the assistant`. |
+| `AI_MAX_TOKENS` | `16000` | app | Alias: `CLAUDE_MAX_TOKENS`. Caps thinking **and** reply together, so leave headroom — a tight value truncates the answer. Must be ≥ 1. |
+| `AI_QUESTION_MODEL` | *(empty)* | app | Alias: `CLAUDE_QUESTION_MODEL`. Model for question generation only — a small extraction task that a cheaper/faster model (e.g. `claude-haiku-4-5`, `mistral-small-latest`) handles fine. Empty ⇒ `AI_MODEL`. |
+| `CLAUDE_EFFORT` | `high` | app | Anthropic only. Reasoning effort for the tutoring chat: `low`, `medium`, `high`, `xhigh`, or `max`. |
+| `CLAUDE_QUESTION_EFFORT` | *(empty)* | app | Anthropic only. Effort for question generation only. Empty ⇒ `CLAUDE_EFFORT`. |
+| `DISABLE_QUESTION_PREGEN` | `false` | app | Opt out of the nightly question pre-generation (overnight API spend). Cards then always generate questions live. |
+| `AI_PREGEN_INTERVAL` | `1s` | app | Gap between requests when pre-generation runs sequentially (every provider but Anthropic). A Go duration: `500ms`, `2s`. |
 | `QUESTION_PREGEN_HOUR` | `3` | app | Local hour (0–23) at/after which the nightly batch runs. Local time, so `TZ` applies. |
 | `ENABLE_PUBLIC_REGISTRATION` | `false` | app | When off, create users with `-create-user`. |
 | `COOKIE_SECURE` | `true` | app | Set `false` only when serving plain HTTP. Local dev only — `tailscale serve` provides HTTPS. |
@@ -357,8 +362,39 @@ is the template for both places they come from:
 | `TZ` | `UTC` | container, app | SM-2 due dates use local-midnight day boundaries, so this decides when a card becomes due. Set it to your users' timezone. Also honoured from `.env` locally: `config.Load` runs before anything resolves `time.Local`, so a `TZ` set there still applies. |
 
 Booleans are parsed strictly: only the literal string `true` enables them, anything else is false.
-`PORT` and `CLAUDE_MAX_TOKENS` fail startup with an error if they are set but unparseable, as do
-the effort variables when set to anything outside the five levels.
+`PORT`, `AI_MAX_TOKENS` and `AI_PREGEN_INTERVAL` fail startup with an error if they are set but
+unparseable, as do the effort variables when set to anything outside the five levels, an unknown
+`AI_PROVIDER`, and a provider missing the base URL or model it needs. Where both an `AI_*` variable
+and its `CLAUDE_*` alias are set, the `AI_*` one wins.
+
+### AI providers
+
+The prompts were written for Claude, and Anthropic is the default and the best-supported provider:
+it alone gets prompt-cache breakpoints, adaptive thinking with `CLAUDE_EFFORT`, and the half-price
+Message Batches API for the nightly question pre-generation. Every other provider goes through one
+OpenAI-compatible client (`POST {AI_BASE_URL}/chat/completions`, standard library only), so
+anything that speaks that API works:
+
+```bash
+# Mistral
+AI_PROVIDER=mistral
+AI_API_KEY=...
+# AI_MODEL=mistral-medium-latest
+# AI_QUESTION_MODEL=mistral-small-latest
+
+# A local Ollama (no key needed)
+AI_PROVIDER=openai-compatible
+AI_BASE_URL=http://localhost:11434/v1
+AI_MODEL=qwen3
+AI_ASSISTANT_NAME=Qwen
+```
+
+What changes off Anthropic: the provider caches prompts automatically (if at all) instead of at the
+app's breakpoints; reasoning models think at their own default effort, and their thinking (Mistral's
+`thinking` chunks, a leading `<think>` block) is dropped from the reply; and the nightly
+pre-generation runs as ordinary requests one at a time, `AI_PREGEN_INTERVAL` apart, at full price.
+That run stops early if the provider rate-limits it or rejects the key, and keeps whatever it had
+already generated.
 
 The version shown in the sidebar is deliberately **not** configuration: it is embedded from the
 root `VERSION` file at build time, so it cannot disagree with the binary it labels. See
@@ -389,7 +425,7 @@ file is [`deploy/cadence-cards.container`](deploy/cadence-cards.container).
 podman build -t localhost/cadence-cards .
 mkdir -p ~/.config/containers/systemd
 cp deploy/cadence-cards.container ~/.config/containers/systemd/
-install -m 600 .env.example ~/.config/containers/systemd/cadence-cards.env   # fill in CLAUDE_API_KEY, TZ
+install -m 600 .env.example ~/.config/containers/systemd/cadence-cards.env   # fill in AI_API_KEY, TZ
 systemctl --user daemon-reload                 # Quadlet generates cadence-cards.service
 systemctl --user start cadence-cards
 loginctl enable-linger "$USER"                 # once: keep user services running after logout
@@ -540,7 +576,7 @@ gofmt -l .           # must print nothing
 The test suite also runs inside the container build, so a failing test fails the image build.
 
 Once `DB_PATH` and `COOKIE_SECURE` are uncommented in your `.env`, a bare `go run ./cmd/cadence` is
-enough; inline variables remain handy for one-off overrides (`CLAUDE_MAX_TOKENS=99 go run
+enough; inline variables remain handy for one-off overrides (`AI_MAX_TOKENS=99 go run
 ./cmd/cadence`).
 
 ```
@@ -552,7 +588,7 @@ internal/yamlio/      YAML export/import
 internal/store/       all SQLite access; migrations in store/migrations/
 internal/ratelimit/   in-memory request + login-failure limiting
 internal/markdown/    goldmark wrapper (raw HTML escaped)
-internal/claude/      anthropic-sdk-go client + prompt building
+internal/claude/      prompt building + provider backends (Anthropic SDK, OpenAI-compatible)
 internal/server/      handlers, middleware, template rendering
 deploy/               Quadlet unit for running the container under systemd
 web/templates/        html/template layouts, pages, HTMX fragments

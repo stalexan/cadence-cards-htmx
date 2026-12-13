@@ -1,7 +1,9 @@
 // Package pregen runs the nightly question pre-generation job: spaced
 // repetition knows tonight exactly which cards are due tomorrow, so their
-// study questions are generated ahead of time via the Message Batches API
-// (half price, own request pool) and served instantly during the day.
+// study questions are generated ahead of time and served instantly during the
+// day. How is the provider's business (claude.Client.GenerateQuestionBatch):
+// Anthropic's Message Batches API (half price, own request pool), or paced
+// live requests on providers without a batch API.
 //
 // Deliberately not part of the server.AI interface: handlers never touch
 // batching, so handler tests keep running offline against stubAI. The runner
@@ -18,8 +20,8 @@ import (
 	"cadence-cards/internal/store"
 )
 
-// BatchAI is the batch capability of *claude.Client, an interface so the
-// runner's tests can fake it.
+// BatchAI is the batch capability of *claude.Client (on every provider), an
+// interface so the runner's tests can fake it.
 type BatchAI interface {
 	GenerateQuestionBatch(ctx context.Context, reqs []claude.BatchQuestionRequest) (map[int64]string, error)
 	QuestionModel() string

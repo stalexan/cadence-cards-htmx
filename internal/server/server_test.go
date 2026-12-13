@@ -65,7 +65,7 @@ func newTestApp(t *testing.T, ai AI) *testApp {
 	t.Cleanup(func() { st.Close() })
 	cfg := config.Config{
 		Port: 0, CookieSecure: false, EnablePublicRegistration: true,
-		ClaudeModel: "test", ClaudeMaxTokens: 100,
+		AIModel: "test", AIMaxTokens: 100,
 	}
 	if ai == nil {
 		ai = stubAI{question: "What does 'hola' mean?", reply: "Correct!"}
@@ -590,7 +590,7 @@ func TestRegistrationGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	cfg := config.Config{CookieSecure: false, EnablePublicRegistration: false, ClaudeModel: "test", ClaudeMaxTokens: 100}
+	cfg := config.Config{CookieSecure: false, EnablePublicRegistration: false, AIModel: "test", AIMaxTokens: 100}
 	_, handler, err := New(cfg, st, stubAI{})
 	if err != nil {
 		t.Fatal(err)
@@ -758,7 +758,7 @@ func TestTopicSuggestRendersAIFailureAsBubble(t *testing.T) {
 		want string
 	}{
 		{claude.ErrBadAuth, "API key was rejected"},
-		{claude.ErrNotConfigured, "no Claude API key"},
+		{claude.ErrNotConfigured, "no AI API key"},
 		{claude.ErrRateLimited, "rate-limited"},
 	}
 	for _, c := range cases {
@@ -957,7 +957,7 @@ func TestCardAssistRendersAIFailureAsBubble(t *testing.T) {
 		want string
 	}{
 		{claude.ErrBadAuth, "API key was rejected"},
-		{claude.ErrNotConfigured, "no Claude API key"},
+		{claude.ErrNotConfigured, "no AI API key"},
 		{claude.ErrRateLimited, "rate-limited"},
 	}
 	for _, c := range cases {

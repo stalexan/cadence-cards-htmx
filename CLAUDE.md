@@ -16,7 +16,7 @@ go test ./...        # all tests (pure logic + store + httptest handler tests)
 go vet ./...
 gofmt -l .           # must print nothing
 
-# Run locally (no container needed; CLAUDE_API_KEY optional — AI features
+# Run locally (no container needed; AI_API_KEY optional — AI features
 # degrade to error bubbles without it).  These inline vars are optional if
 # they are set in ./.env, which the binary reads at startup; anything already
 # in the environment takes precedence over the file.
@@ -68,8 +68,11 @@ and HTMX swapping fragments.
   pre-generation batch via `internal/pregen`); `-version`, `-create-user`, `-reset-password`, `-list-users`, and `-backup` CLI. `-version` is handled before
   the logger, `config.Load`, and `store.Open`, so it works with a broken env and never migrates.
   `docs/USER_MANAGEMENT.md` documents the account commands and the auth path they feed.
-- `internal/config/` — env parsing (`PORT`, `DB_PATH`, `CLAUDE_*`, `ENABLE_PUBLIC_REGISTRATION`,
-  `COOKIE_SECURE`, `DISABLE_RATE_LIMITING`).  `Load` first reads `./.env` (`dotenv.go`) and exports
+- `internal/config/` — env parsing (`PORT`, `DB_PATH`, `AI_*`, `CLAUDE_EFFORT`/`_QUESTION_EFFORT`,
+  `ENABLE_PUBLIC_REGISTRATION`, `COOKIE_SECURE`, `DISABLE_RATE_LIMITING`). `AI_PROVIDER` selects
+  the backend and presets `AI_BASE_URL`/`AI_MODEL`/`AI_ASSISTANT_NAME`; the `CLAUDE_*` names that
+  `AI_API_KEY`/`_MODEL`/`_QUESTION_MODEL`/`_MAX_TOKENS` replaced are still read as **fallback
+  aliases** (via `env(...)`), so existing env files keep working — don't drop them.  `Load` first reads `./.env` (`dotenv.go`) and exports
   only keys **not already in the environment**, so the real environment always wins and a stray
   `.env` can never override the container's env. A missing file is fine; `.env` is
   `.containerignore`d, so this is local-dev only.
@@ -116,7 +119,13 @@ and HTMX swapping fragments.
 - `internal/ratelimit/` — in-memory port of the Svelte rate limiter (general
   1000 req/15 min per IP; auth 3 fails/30 min; IP cooldown/lockout; account lockout). Constants
   mirror `rate-limiter.ts` — keep them in sync conceptually.
-- `internal/claude/` — `anthropic-sdk-go` client (`client.go`), prompt builders ported verbatim from
+- `internal/claude/` — provider-neutral `Client` (`client.go`) over one `backend` (`backend.go`)
+  chosen by `AI_PROVIDER`: `anthropic.go` (the `anthropic-sdk-go` code: cache breakpoints, adaptive
+  thinking, effort, native Message Batches) or `openai.go` (stdlib-only OpenAI chat-completions
+  client for Mistral/OpenAI/Ollama/…: parts joined per turn, cache flags and effort dropped, string
+  *or* chunk-array content, leading `<think>` stripped, own 429/5xx retries). Operations only ever
+  build `turn`s and call `generateText` — never add provider-specific code to them. The package
+  keeps the name `claude` because the prompts are Claude's. Prompt builders ported verbatim from
   `prompts/study-assistance.ts` (`prompts.go`), and the three operations (`study.go`):
   GenerateQuestion (extracts `<question>` tag), ChatAboutQuestion, ChatAboutTopic. `suggest.go` adds
   a fourth, **Go-only** operation (no Svelte counterpart): SuggestTopicConfig proposes a topic's
@@ -128,10 +137,12 @@ and HTMX swapping fragments.
   `claude.PromptDefaults`, which the form shows as input placeholders. Card content is
   always fetched **server-side by scheduleId** — the browser never supplies prompt text. Prompts
   carry `cache_control` breakpoints at stable-prefix boundaries (max 4 per request — count them
-  when adding one); question generation routes to `CLAUDE_QUESTION_MODEL`/`_EFFORT` when set; API
-  failures map to typed sentinels (`ErrRateLimited`/`ErrOverloaded`/`ErrBadAuth`/`ErrRefused`)
-  that `internal/server/ai_errors.go` turns into distinct error-bubble copy at HTTP 200. A client
-  built without `CLAUDE_API_KEY` short-circuits **before** the request with `ErrNotConfigured`:
+  when adding one); question generation routes to `AI_QUESTION_MODEL` (and `CLAUDE_QUESTION_EFFORT`)
+  when set; every backend maps API failures (`statusSentinel`) to the same typed sentinels (`ErrRateLimited`/`ErrOverloaded`/`ErrBadAuth`/`ErrRefused`)
+  that `internal/server/ai_errors.go` turns into distinct error-bubble copy at HTTP 200, naming the
+  assistant as `AI_ASSISTANT_NAME` does (templates read it via the `assistant`/`Assistant` funcs that
+  `buildTemplates` adds — use those, never a literal "Claude", in user-visible copy). A client
+  built without `AI_API_KEY` (except `openai-compatible`, where a local server needs none) short-circuits **before** the request with `ErrNotConfigured`:
   otherwise the SDK spends a round-trip on its own credential discovery and fails with a local
   error carrying no HTTP status, which `classifyAPIError` cannot recognise — so every AI feature
   would report a generic "try again" for a condition retrying can never fix.
@@ -152,11 +163,15 @@ and HTMX swapping fragments.
   `Server.Cleanup` on the hourly ticker). `Get` treats missing and not-owned identically and
   returns a copy, so the AI call runs without the lock. Handlers authorize the topic/schedule via
   the store *before* creating a conversation, since this package does no authorization of its own.
-- `internal/pregen/` — nightly Message Batches job pre-generating questions for cards due within
-  24h (`generated_questions` table, consumed on serve, invalidated on card edit/reset).
+- `internal/pregen/` — nightly job pre-generating questions for cards due within
+  24h (`generated_questions` table, consumed on serve, invalidated on card edit/reset). The
+  *how* is per provider, inside `claude.Client.GenerateQuestionBatch`: a backend implementing the
+  optional `batcher` interface batches natively (Anthropic's Message Batches, half price); any
+  other runs the sequential fallback in `batch.go` — one live request per card, `AI_PREGEN_INTERVAL`
+  apart, ending early (but keeping its results) on a rate limit or rejected key.
   Deliberately **not** on the `server.AI` interface — handlers never batch, so handler tests stay
   offline; the runner is wired only in `cmd/cadence` with the concrete `*claude.Client`.
-  Config: `DISABLE_QUESTION_PREGEN`, `QUESTION_PREGEN_HOUR` (local time).
+  Config: `DISABLE_QUESTION_PREGEN`, `QUESTION_PREGEN_HOUR` (local time), `AI_PREGEN_INTERVAL`.
 - `internal/markdown/` — goldmark wrapper (GFM) for Claude's replies **and** for card
   `Front`/`Back`/`Note`, which are authored as markdown and rendered wherever a card is read.
   Raw HTML is dropped, not escaped-and-shown (no `html.WithUnsafe`), and the same setting keeps

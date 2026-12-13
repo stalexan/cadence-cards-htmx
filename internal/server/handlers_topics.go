@@ -189,7 +189,7 @@ func (s *Server) handleTopicSuggest(w http.ResponseWriter, r *http.Request) {
 
 	sug, err := s.ai.SuggestTopicConfig(r.Context(), fields.Seed)
 	if err != nil {
-		fields.Error = aiErrorMessage(err)
+		fields.Error = s.aiErrorMessage(err)
 		s.fragment(w, http.StatusOK, "topic_form_fields", fields)
 		return
 	}

@@ -460,7 +460,7 @@ func (s *Server) handleCardAssist(w http.ResponseWriter, r *http.Request) {
 	}
 	d.FrontHeading, d.BackHeading = s.formSideHeadings(r)
 	if d.Instruction == "" {
-		d.Error = "Tell Claude what you want first — a few words is enough."
+		d.Error = "Tell " + s.cfg.AIAssistantName + " what you want first — a few words is enough."
 		s.fragment(w, http.StatusOK, "card_content_fields", d)
 		return
 	}
@@ -468,7 +468,7 @@ func (s *Server) handleCardAssist(w http.ResponseWriter, r *http.Request) {
 	rev, err := s.ai.AssistCard(r.Context(), s.cardAssistContext(r),
 		claude.CardDraft{Front: d.Front, Back: d.Back, Note: d.Note}, d.Instruction)
 	if err != nil {
-		d.Error = aiErrorMessage(err)
+		d.Error = s.aiErrorMessage(err)
 		s.fragment(w, http.StatusOK, "card_content_fields", d)
 		return
 	}

@@ -248,11 +248,11 @@ separate `schema.sql` to read; the migrations *are* the schema.
 | `internal/server` | HTTP: routing, middleware, sessions, templates, handlers |
 | `internal/store` | All SQL; typed errors; optimistic locking; authorization scoping |
 | `internal/sm2` | The pure SM-2 algorithm — no DB, no clock (time is always an injected param) |
-| `internal/claude` | Anthropic SDK client, prompt building, the three study operations, batch question generation |
-| `internal/pregen` | Nightly job pre-generating questions for due-soon cards via the Message Batches API |
+| `internal/claude` | Prompt building, the AI operations, and the provider backends (Anthropic SDK; stdlib OpenAI-compatible client for Mistral & co.), batch question generation |
+| `internal/pregen` | Nightly job pre-generating questions for due-soon cards (Message Batches on Anthropic, paced live requests elsewhere) |
 | `internal/markdown` | Renders Claude's replies to HTML (escaped — this is the XSS boundary) |
 | `internal/yamlio` | Deck import/export (byte-compatible with the sibling Svelte app's format) and the Go-only topic format |
-| `internal/config` | Env var parsing (`DB_PATH`, `CLAUDE_*`, `.env` loading) |
+| `internal/config` | Env var parsing (`DB_PATH`, `AI_*` with their `CLAUDE_*` aliases, `.env` loading) |
 | `internal/ratelimit` | In-memory per-IP/per-account rate limiting |
 | `web/` | Templates, static assets — embedded into the binary via `go:embed` |
 
@@ -264,13 +264,17 @@ models:
 - **`store.Store`** — wraps `*sql.DB`; every domain method hangs off it.
 - **`server.Server`** — wraps `Store`, the `AI` interface, the rate limiter, and parsed templates;
   every HTTP handler is a method on it.
-- **`claude.Client`** — wraps the Anthropic SDK; implements the `server.AI` interface, which is
-  what lets handler tests substitute a stub instead of calling the real API. Prompts carry
+- **`claude.Client`** — the provider-neutral AI client; implements the `server.AI` interface, which
+  is what lets handler tests substitute a stub instead of calling the real API. The operations build
+  prompts as provider-neutral turns and hand them to one `backend` (`backend.go`), chosen by
+  `AI_PROVIDER`: `anthropic.go` wraps the Anthropic SDK, `openai.go` is a standard-library client
+  for the OpenAI chat-completions API that Mistral, OpenAI, Ollama and others speak. Prompts carry
   `cache_control` breakpoints at their stable-prefix boundaries (topic instructions, card block,
   conversation history), so repeated requests in a study session hit Anthropic's prompt cache —
-  the `claude request` log line's `cacheReadInputTokens` shows when they do. Question generation
-  can run on a cheaper model/effort than the tutoring chat (`CLAUDE_QUESTION_MODEL` /
-  `CLAUDE_QUESTION_EFFORT`), and API failures are classified into typed sentinels
+  the `ai request` log line's `cacheReadInputTokens` shows when they do; the OpenAI-compatible
+  backend drops the breakpoints, since those APIs cache automatically if at all. Question generation
+  can run on a cheaper model than the tutoring chat (`AI_QUESTION_MODEL`, plus
+  `CLAUDE_QUESTION_EFFORT` on Anthropic), and every backend classifies API failures into the same typed sentinels
   (`ErrRateLimited`, `ErrOverloaded`, `ErrBadAuth`, `ErrRefused`) that handlers map to distinct
   error-bubble copy — studying and grading never depend on AI availability.
 - **`sm2.State`** — pure data (no methods beyond `IsDue`/`NextDueDate`); passed by value through
@@ -303,9 +307,12 @@ batch pre-generation: handlers never batch, so the batch capability lives on the
 behind `internal/pregen`'s own small `BatchAI` interface (faked in its tests), wired only in
 `cmd/cadence` — the `server.AI` interface and `stubAI` stay untouched.
 
-Spaced repetition knows tonight which cards are due tomorrow, so `internal/pregen` submits a
-nightly Message Batches request (half price, separate request pool) for every schedule due within
-24 hours and stores the results in `generated_questions` — one unused question per schedule,
+Spaced repetition knows tonight which cards are due tomorrow, so `internal/pregen` generates a
+question every night for each schedule due within 24 hours. How is per provider: a backend with a
+native batch API implements the optional `batcher` interface (Anthropic: one Message Batches
+request, half price, separate request pool); any other falls back to ordinary requests one at a
+time, `AI_PREGEN_INTERVAL` apart, stopping early but keeping its results if rate-limited. Either
+way the results go into `generated_questions` — one unused question per schedule,
 consumed on serve, invalidated in the same transaction as a card edit or Reset Progress so a
 question built from stale content is never shown. `handleStudyQuestion` consumes a stored question
 first and only falls back to a live API call on a miss, so the common study path costs nothing at
@@ -317,7 +324,8 @@ question time. The run is capped per night (skips are logged, never silent) and 
 Small on purpose. The load-bearing ones:
 
 - **`modernc.org/sqlite`** — pure-Go SQLite driver (no cgo)
-- **`github.com/anthropics/anthropic-sdk-go`** — the Claude API client
+- **`github.com/anthropics/anthropic-sdk-go`** — the Claude API client (the other providers' client
+  is standard library only, so supporting them added no dependency)
 - **`github.com/yuin/goldmark/v2`** — Markdown rendering for chat replies and card content
 - **`gopkg.in/yaml.v3`** — deck import/export
 - **`golang.org/x/crypto`** — password hashing

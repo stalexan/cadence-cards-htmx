@@ -14,10 +14,10 @@
      refinement. */}}
 {{define "card_content_fields"}}
 <div class="suggest-box">
-  <label class="label" for="f-assist">Draft with Claude</label>
+  <label class="label" for="f-assist">Draft with {{assistant}}</label>
   <div class="suggest-row">
     <input class="input" id="f-assist" type="text" name="instruction" value="{{.Instruction}}"
-           placeholder="Describe a new card, or tell Claude what to change…"
+           placeholder="Describe a new card, or tell {{assistant}} what to change…"
            data-enter-clicks="#assist-draft">
     <button type="button" id="assist-draft" class="btn btn-secondary"
             hx-post="/cards/assist" hx-include="closest form"
@@ -27,7 +27,7 @@
     </button>
     <span id="assist-spinner" class="spinner htmx-indicator" aria-hidden="true"></span>
   </div>
-  <p class="field-help">Optional. Claude writes or revises the front, back, and
+  <p class="field-help">Optional. {{Assistant}} writes or revises the front, back, and
     note from your instruction — press it again with a new instruction to
     refine. Nothing is saved until you submit.</p>
 </div>

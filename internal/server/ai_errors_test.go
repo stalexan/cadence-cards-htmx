@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"cadence-cards/internal/claude"
+	"cadence-cards/internal/config"
+	"cadence-cards/internal/store"
 )
 
 // Each AI failure class renders its own bubble copy, always at HTTP 200 — the
@@ -76,5 +79,63 @@ func TestGradingWorksWhenAIUnavailable(t *testing.T) {
 	})
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "grade-on-green") {
 		t.Errorf("grade with AI down = %d, body %q", w.Code, w.Body.String())
+	}
+}
+
+// The bubbles name the assistant the way the rest of the UI does, capitalized
+// at the start of a sentence whatever AI_ASSISTANT_NAME's own case.
+func TestAIErrorCopyNamesTheAssistant(t *testing.T) {
+	s := &Server{cfg: config.Config{AIAssistantName: "the assistant"}}
+	cases := map[error]string{
+		claude.ErrRateLimited: "The assistant is rate-limited",
+		claude.ErrOverloaded:  "The assistant's API is overloaded",
+		claude.ErrRefused:     "The assistant declined",
+		fmt.Errorf("boom"):    "while contacting the assistant.",
+	}
+	for err, want := range cases {
+		if got := s.aiErrorMessage(err); !strings.Contains(got, want) {
+			t.Errorf("%v: copy %q, want %q", err, got, want)
+		}
+	}
+}
+
+// With another provider configured, no page the AI features live on may still
+// say "Claude".
+func TestPagesNameTheConfiguredAssistant(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	cfg := config.Config{EnablePublicRegistration: true, AIProvider: "mistral", AIModel: "m", AIMaxTokens: 100,
+		AIAssistantName: "Mistral"}
+	srv, handler, err := New(cfg, st, stubAI{question: "Q?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := &testApp{t: t, store: st, srv: srv, handler: handler}
+	app.login("t@example.com")
+	card := app.seed(false)
+
+	pages := map[string]string{
+		"/study":      "Study with Mistral",
+		"/chat":       "Chat with Mistral",
+		"/topics/new": "Mistral fills in the empty fields",
+		"/cards/new":  "Draft with Mistral",
+	}
+	for path, want := range pages {
+		w := app.do("GET", path, nil)
+		body := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("GET %s = %d, want %q in the page", path, w.Code, want)
+		}
+		if strings.Contains(body, "Claude") {
+			t.Errorf("GET %s still says Claude", path)
+		}
+	}
+
+	w := app.do("GET", "/study/1/next?deckIds=1&total=1&completed=0", nil)
+	if !strings.Contains(w.Body.String(), "Mistral is preparing a question") {
+		t.Errorf("study card should name the assistant (schedule %d)", card.ForwardSchedule().ID)
 	}
 }

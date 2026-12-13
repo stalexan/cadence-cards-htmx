@@ -140,7 +140,7 @@ func (s *Server) handleChatMessage(w http.ResponseWriter, r *http.Request) {
 		// Keep the conversation alive with an error bubble (matches the
 		// Svelte chat's failure handling), with distinct copy per failure
 		// class. A failed exchange leaves the transcript untouched.
-		data.Assistant = aiErrorMessage(err)
+		data.Assistant = s.aiErrorMessage(err)
 		data.IsError = true
 		s.fragment(w, http.StatusOK, "chat_exchange", data)
 		return

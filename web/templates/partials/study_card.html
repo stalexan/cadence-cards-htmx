@@ -94,7 +94,7 @@
                hx-post="/study/{{$p.TopicID}}/question"
                hx-vals='{"scheduleId": {{$item.ScheduleID}}}'
                hx-trigger="load" hx-swap="outerHTML">
-            <div class="chat-bubble"><span class="typing-dots"><i></i><i></i><i></i></span> Claude is preparing a question…</div>
+            <div class="chat-bubble"><span class="typing-dots"><i></i><i></i><i></i></span> {{Assistant}} is preparing a question…</div>
           </div>
         </div>
       </div>

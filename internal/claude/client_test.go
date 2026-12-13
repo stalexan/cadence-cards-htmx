@@ -74,7 +74,7 @@ func marshalParams(t *testing.T, params anthropic.MessageNewParams) wireParams {
 func TestQuestionParamsCacheBreakpoints(t *testing.T) {
 	cfg := NewTopicConfig("Spanish", nil, nil, nil, nil, nil, nil)
 	system, turns := buildQuestionTurns(cfg, CardContent{Front: "hola", Back: "hello"})
-	w := marshalParams(t, buildParams(reqOptions{model: "m", effort: anthropic.OutputConfigEffortLow, maxTokens: 100}, system, turns))
+	w := marshalParams(t, buildParams(reqOptions{model: "m", effort: "low", maxTokens: 100}, system, turns))
 
 	if len(w.System) != 1 || w.System[0].CacheControl == nil {
 		t.Errorf("system block missing cache_control: %+v", w.System)

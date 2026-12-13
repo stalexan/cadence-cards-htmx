@@ -9,7 +9,7 @@ import (
 // typed data struct. This catches missing/renamed fields (which html/template
 // only reports at execution time) in tests instead of at request time.
 func TestPartialsExecuteAgainstZeroValues(t *testing.T) {
-	_, partials, err := buildTemplates()
+	_, partials, err := buildTemplates("Claude")
 	if err != nil {
 		t.Fatal(err)
 	}

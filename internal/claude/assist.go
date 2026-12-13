@@ -229,7 +229,7 @@ func (c *Client) AssistCard(ctx context.Context, actx CardAssistContext, draft C
 	}
 	r := ParseCardRevision(resp)
 	if r.Empty() {
-		return CardRevision{}, fmt.Errorf("claude returned no card changes")
+		return CardRevision{}, fmt.Errorf("model returned no card changes")
 	}
 	return r, nil
 }

@@ -202,7 +202,7 @@ func (c *Client) SuggestTopicConfig(ctx context.Context, description string) (To
 	}
 	s := ParseTopicSuggestion(resp)
 	if s.Empty() {
-		return TopicSuggestion{}, fmt.Errorf("claude returned no usable topic settings")
+		return TopicSuggestion{}, fmt.Errorf("model returned no usable topic settings")
 	}
 	return s, nil
 }

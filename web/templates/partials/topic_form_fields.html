@@ -30,7 +30,7 @@
     </button>
     <span id="suggest-spinner" class="spinner htmx-indicator" aria-hidden="true"></span>
   </div>
-  <p class="field-help">Optional. Claude fills in the empty fields below from your
+  <p class="field-help">Optional. {{Assistant}} fills in the empty fields below from your
     description, leaving anything you have already written alone. Nothing is saved
     until you submit the form, and you can edit everything it writes.</p>
 </div>
@@ -64,14 +64,14 @@
   <summary class="disclosure-summary">
     <span class="disclosure-chevron">{{template "icon-chevron-right"}}</span>
     <span class="disclosure-title">Tutoring style</span>
-    <span class="disclosure-note">optional — five settings that shape how Claude teaches this topic</span>
+    <span class="disclosure-note">optional — five settings that shape how {{assistant}} teaches this topic</span>
   </summary>
   <div class="disclosure-body">
     <div class="field">
       <label class="label" for="f-expertise">Expertise</label>
       <input class="input" id="f-expertise" type="text" name="expertise"
              value="{{deref $v.Expertise}}" placeholder="{{$d.Expertise}}">
-      <p class="field-help">The role Claude takes: “You are a knowledgeable
+      <p class="field-help">The role {{assistant}} takes: “You are a knowledgeable
         {{if $v.Name}}{{$v.Name}} {{end}}<em>language tutor</em>…”</p>
     </div>
 
@@ -87,16 +87,16 @@
       <label class="label" for="f-context">Context Type</label>
       <input class="input" id="f-context" type="text" name="contextType"
              value="{{deref $v.ContextType}}" placeholder="{{$d.ContextType}}">
-      <p class="field-help">The extra context Claude volunteers: “…and offer
+      <p class="field-help">The extra context {{assistant}} volunteers: “…and offer
         <em>cultural context</em> when relevant.”</p>
     </div>
 
     <div class="field">
       <label class="label" for="f-example">Example Exchange</label>
       <textarea class="input" id="f-example" name="example" rows="10">{{deref $v.Example}}</textarea>
-      <p class="field-help">One exchange showing how Claude should answer a question about
+      <p class="field-help">One exchange showing how {{assistant}} should answer a question about
         this topic — write it as <code>H:</code> for the learner and <code>A:</code> for
-        Claude. It is wrapped in <code>&lt;example&gt;</code> tags for you, and a
+        {{assistant}}. It is wrapped in <code>&lt;example&gt;</code> tags for you, and a
         practice-mode example is added automatically, so just write the exchange
         itself.</p>
     </div>
@@ -104,7 +104,7 @@
     <div class="field">
       <label class="label" for="f-question">Question Prompt</label>
       <textarea class="input" id="f-question" name="question" rows="8">{{deref $v.Question}}</textarea>
-      <p class="field-help">Extra instructions appended when Claude writes a practice
+      <p class="field-help">Extra instructions appended when {{assistant}} writes a practice
         question from a card — for example, whether to give hints.</p>
     </div>
   </div>

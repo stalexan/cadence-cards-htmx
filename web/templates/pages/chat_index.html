@@ -3,14 +3,14 @@
 <div class="back-link-row">
   <a class="back-link" href="/dashboard">{{template "icon-arrow-left"}}Back to Dashboard</a>
 </div>
-<h1 class="page-title">Chat with Claude</h1>
+<h1 class="page-title">Chat with {{assistant}}</h1>
 
 <div class="panel">
   <div class="panel-body">
     <div class="picker-hero">
       {{template "icon-chat"}}
       <h2>Select a Topic to Discuss</h2>
-      <p>Choose a topic to start a conversation with Claude about what you are learning.</p>
+      <p>Choose a topic to start a conversation with {{assistant}} about what you are learning.</p>
     </div>
     {{if .Data}}
     <div class="tile-grid">

@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	cadence "cadence-cards"
 	"cadence-cards/internal/markdown"
@@ -123,14 +125,23 @@ var funcMap = template.FuncMap{
 // Each set is parsed from scratch rather than cloned from a shared base, so
 // the sets share no state: a {{define}} in one page file cannot affect another
 // page's rendering.
-func buildTemplates() (pages map[string]*template.Template, partials *template.Template, err error) {
+//
+// assistant is what the UI calls the AI (AI_ASSISTANT_NAME): templates read it
+// as {{assistant}} mid-sentence and {{Assistant}} at the start of one, since a
+// configured name such as "the assistant" needs a capital there.
+func buildTemplates(assistant string) (pages map[string]*template.Template, partials *template.Template, err error) {
+	funcs := template.FuncMap{
+		"assistant": func() string { return assistant },
+		"Assistant": func() string { return capitalize(assistant) },
+	}
+
 	partialFiles, err := fs.Glob(web.Templates, "templates/partials/*.html")
 	if err != nil {
 		return nil, nil, err
 	}
 
 	// Partials-only set for HTMX fragment rendering.
-	partials, err = template.New("partials").Funcs(funcMap).ParseFS(web.Templates, "templates/partials/*.html")
+	partials, err = template.New("partials").Funcs(funcMap).Funcs(funcs).ParseFS(web.Templates, "templates/partials/*.html")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -150,7 +161,7 @@ func buildTemplates() (pages map[string]*template.Template, partials *template.T
 		}
 		files := append([]string{layout}, partialFiles...)
 		files = append(files, pf)
-		t, err := template.New("base.html").Funcs(funcMap).ParseFS(web.Templates, files...)
+		t, err := template.New("base.html").Funcs(funcMap).Funcs(funcs).ParseFS(web.Templates, files...)
 		if err != nil {
 			return nil, nil, fmt.Errorf("parse %s: %w", pf, err)
 		}
@@ -219,4 +230,14 @@ func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		s.serverError(w, r, err)
 	}
+}
+
+// capitalize upper-cases the first letter, leaving the rest alone ("ChatGPT"
+// must not become "Chatgpt").
+func capitalize(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }

@@ -101,12 +101,12 @@ func TestSuggestInstructionsAskForParsedTags(t *testing.T) {
 	}
 }
 
-// A server started without CLAUDE_API_KEY must fail before the request, not
+// A server started without AI_API_KEY must fail before the request, not
 // after: the SDK's own credential-discovery error carries no HTTP status, so
 // classifyAPIError cannot recognise it and every caller would report a generic
 // "try again" for a condition retrying can never fix.
 func TestUnconfiguredClientFailsWithoutARequest(t *testing.T) {
-	c := New(config.Config{ClaudeModel: "claude-opus-5", ClaudeMaxTokens: 100})
+	c := New(config.Config{AIModel: "claude-opus-5", AIMaxTokens: 100})
 	if c.configured {
 		t.Fatal("client with no API key reports itself configured")
 	}
@@ -124,7 +124,7 @@ func TestUnconfiguredClientFailsWithoutARequest(t *testing.T) {
 		t.Errorf("tracker recorded %d requests for a client that never called the API", reqs)
 	}
 
-	if !New(config.Config{ClaudeAPIKey: "sk-test"}).configured {
+	if !New(config.Config{AIAPIKey: "sk-test"}).configured {
 		t.Error("client with an API key reports itself unconfigured")
 	}
 }

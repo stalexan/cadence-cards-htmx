@@ -102,12 +102,15 @@ func main() {
 		fatal("server", err)
 	}
 
-	// Nightly question pre-generation (Message Batches), fired from the
-	// hourly ticker. Deliberately outside the server.AI interface — handlers
-	// never batch, and handler tests stay offline.
+	// Nightly question pre-generation (a native batch where the provider has
+	// one, paced live requests otherwise), fired from the hourly ticker.
+	// Deliberately outside the server.AI interface — handlers never batch,
+	// and handler tests stay offline.
 	var pregenRunner *pregen.Runner
-	if cfg.ClaudeAPIKey != "" && !cfg.DisableQuestionPregen {
+	pregenMode := "off"
+	if ai.Configured() && !cfg.DisableQuestionPregen {
 		pregenRunner = pregen.New(st, ai, cfg.QuestionPregenHour)
+		pregenMode = ai.PregenMode()
 	}
 
 	httpServer := &http.Server{
@@ -159,7 +162,8 @@ func main() {
 	}()
 
 	slog.Info("cadence-cards listening", "port", cfg.Port, "db", cfg.DBPath, "version", cadence.Version,
-		"claudeConfigured", cfg.ClaudeAPIKey != "")
+		"aiProvider", ai.Provider(), "aiModel", cfg.AIModel, "aiConfigured", ai.Configured(),
+		"questionPregen", pregenMode)
 	if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal("listen", err)
 	}

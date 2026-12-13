@@ -127,7 +127,7 @@ func TestAssistPreamble(t *testing.T) {
 // Same contract as the other operations: no API key means ErrNotConfigured
 // before any request is made.
 func TestUnconfiguredAssistFailsWithoutARequest(t *testing.T) {
-	c := New(config.Config{ClaudeModel: "claude-opus-5", ClaudeMaxTokens: 100})
+	c := New(config.Config{AIModel: "claude-opus-5", AIMaxTokens: 100})
 	_, err := c.AssistCard(context.Background(), CardAssistContext{}, CardDraft{}, "a card about correr")
 	if !errors.Is(err, ErrNotConfigured) {
 		t.Errorf("AssistCard error = %v, want ErrNotConfigured", err)

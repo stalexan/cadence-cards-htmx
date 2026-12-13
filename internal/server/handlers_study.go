@@ -385,7 +385,7 @@ func (s *Server) handleStudyQuestion(w http.ResponseWriter, r *http.Request) {
 			// shape the Svelte UI used). No conversation yet: the chat
 			// handler opens one lazily on the first successful exchange.
 			s.fragment(w, http.StatusOK, "study_question", studyQuestionData{
-				Question: aiErrorMessage(err) + " You can practice with the following prompt: " + item.Prompt,
+				Question: s.aiErrorMessage(err) + " You can practice with the following prompt: " + item.Prompt,
 				IsError:  true,
 			})
 			return
@@ -423,7 +423,7 @@ func (s *Server) handleStudyChat(w http.ResponseWriter, r *http.Request) {
 	data := chatExchangeData{UserMessage: answer, ConversationID: convID}
 	if err != nil {
 		// A failed exchange leaves the transcript untouched.
-		data.Assistant = aiErrorMessage(err)
+		data.Assistant = s.aiErrorMessage(err)
 		data.IsError = true
 		s.fragment(w, http.StatusOK, "chat_exchange", data)
 		return

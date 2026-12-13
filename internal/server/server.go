@@ -16,7 +16,8 @@ import (
 	"cadence-cards/web"
 )
 
-// AI is the Claude surface the handlers use; stubbed in tests.
+// AI is the AI surface the handlers use (*claude.Client, whatever the
+// provider); stubbed in tests.
 type AI interface {
 	GenerateQuestion(ctx context.Context, cfg claude.TopicConfig, card claude.CardContent) (string, error)
 	ChatAboutQuestion(ctx context.Context, cfg claude.TopicConfig, card claude.CardContent, userAnswer string, previous []claude.Message) (string, error)
@@ -39,7 +40,11 @@ type Server struct {
 
 // New builds the Server and its handler tree.
 func New(cfg config.Config, st *store.Store, ai AI) (*Server, http.Handler, error) {
-	pages, partials, err := buildTemplates()
+	if cfg.AIAssistantName == "" {
+		// config.Load always sets it; a hand-built Config (tests) may not.
+		cfg.AIAssistantName = "Claude"
+	}
+	pages, partials, err := buildTemplates(cfg.AIAssistantName)
 	if err != nil {
 		return nil, nil, fmt.Errorf("templates: %w", err)
 	}

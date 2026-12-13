@@ -27,7 +27,7 @@ PublishPort=127.0.0.1:3000:3000
 # Named volume, created on first start. Holds cadence.db and its WAL files.
 Volume=cadence-data:/data
 
-# All app configuration (CLAUDE_API_KEY, TZ, ...). Relative to this file.
+# All app configuration (AI_PROVIDER, AI_API_KEY, TZ, ...). Relative to this file.
 # PORT and DB_PATH come from the image; don't set them here.
 EnvironmentFile=cadence-cards.env
 
