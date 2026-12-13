@@ -116,7 +116,7 @@ A group of cards within a topic, plus the field labels and study-direction setti
 | `id` | INTEGER PK | |
 | `topic_id` | INTEGER FK → `topics(id)` CASCADE | |
 | `name` | TEXT NOT NULL | |
-| `field1_label`, `field2_label` | TEXT | Nullable; `Deck.FieldLabels()` supplies the `"Front"`/`"Back"` fallbacks. Labels are cosmetic — they never change which column is `front`. |
+| `field1_label`, `field2_label` | TEXT | Nullable; `Deck.FieldLabels()` supplies the `"Front"`/`"Back"` fallbacks (for prompts), and `Deck.SideHeadings()` the UI headings, `"Front (English)"` or plain `"Front"`. Labels are cosmetic — they never change which column is `front`. |
 | `is_bidirectional` | INTEGER 0/1 | Whether the deck is studied in both directions. |
 | `created_at`, `updated_at` | TEXT | |
 

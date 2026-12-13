@@ -40,11 +40,11 @@
       <input type="hidden" name="version" value="{{$c.Version}}">
       <div class="field">
         <label class="label" for="f-deck">Deck</label>
-        <select class="input select" id="f-deck" name="deckId" required>
+        <select class="input select" id="f-deck" name="deckId" required data-side-headings>
           {{range $topic := $d.Topics}}
           <optgroup label="{{$topic.Name}}">
             {{range $d.Decks}}{{if eq .TopicID $topic.ID}}
-            <option value="{{.ID}}" {{if eq .ID $c.DeckID}}selected{{end}}>{{.Name}}</option>
+            <option value="{{.ID}}" {{if eq .ID $c.DeckID}}selected{{end}} data-front-heading="{{sideHeading "Front" .Field1Label}}" data-back-heading="{{sideHeading "Back" .Field2Label}}">{{.Name}}</option>
             {{end}}{{end}}
           </optgroup>
           {{end}}
@@ -111,11 +111,11 @@
          rules; .card-md adapts them from the chat bubble they were written for
          to a full-width card. */}}
     <div class="content-card">
-      <h3>Front</h3>
+      <h3>{{sideHeading "Front" $c.Field1Label}}</h3>
       <div class="markdown-content card-md">{{markdown $c.Front}}</div>
     </div>
     <div class="content-card">
-      <h3>Back</h3>
+      <h3>{{sideHeading "Back" $c.Field2Label}}</h3>
       <div class="markdown-content card-md">{{markdown $c.Back}}</div>
     </div>
     {{/* deref: Note is a *string, and funcMap arguments are not auto-
@@ -142,7 +142,7 @@
       {{if or (not .IsReversed) $c.IsBidirectional}}
       <div class="sm2-direction">
         <div class="sm2-direction-head">
-          <h4>{{if .IsReversed}}Reversed (back → front){{else}}Forward (front → back){{end}}</h4>
+          <h4>{{if .IsReversed}}Reversed: {{sideHeading "back" $c.Field2Label}} → {{sideHeading "front" $c.Field1Label}}{{else}}Forward: {{sideHeading "front" $c.Field1Label}} → {{sideHeading "back" $c.Field2Label}}{{end}}</h4>
           <form method="post" action="/schedules/{{.ID}}/reset"
                 data-confirm-title="Reset Progress?"
                 data-confirm="Reset this direction's study progress to the initial state?">

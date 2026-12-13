@@ -94,7 +94,7 @@ func (s *Store) dueSchedules(ctx context.Context, userID, topicID int64, f Study
 
 		// Resolve prompt/answer by direction (port of formatStudyCard).
 		deck := Deck{Field1Label: nullStr(f1), Field2Label: nullStr(f2)}
-		field1, field2 := deck.FieldLabels()
+		field1, field2 := deck.SideHeadings()
 		item := StudyItem{
 			CardID:      cardID,
 			ScheduleID:  scID,
@@ -164,7 +164,7 @@ func (s *Store) GetStudyItem(ctx context.Context, userID, scheduleID int64) (Stu
 	}
 
 	deck := Deck{Field1Label: nullStr(f1), Field2Label: nullStr(f2)}
-	field1, field2 := deck.FieldLabels()
+	field1, field2 := deck.SideHeadings()
 	item := StudyItem{
 		CardID:      cardID,
 		ScheduleID:  scID,

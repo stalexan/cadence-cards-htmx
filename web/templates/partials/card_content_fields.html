@@ -40,11 +40,11 @@
 
 <div class="field-grid">
   <div class="field">
-    <label class="label" for="f-front">Front</label>
+    <label class="label" for="f-front" data-side-heading="front">{{or .FrontHeading "Front"}}</label>
     <textarea class="input" id="f-front" name="front" data-preview-source="#card-preview" rows="4" required>{{.Front}}</textarea>
   </div>
   <div class="field">
-    <label class="label" for="f-back">Back</label>
+    <label class="label" for="f-back" data-side-heading="back">{{or .BackHeading "Back"}}</label>
     <textarea class="input" id="f-back" name="back" data-preview-source="#card-preview" rows="4" required>{{.Back}}</textarea>
   </div>
 </div>

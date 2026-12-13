@@ -62,6 +62,9 @@ var funcMap = template.FuncMap{
 	},
 	"add": func(a, b int) int { return a + b },
 	"sub": func(a, b int) int { return a - b },
+	// sideHeading names a card side with its deck label: "Front (English)",
+	// or plain "Front" when the deck has none (store.SideHeading).
+	"sideHeading": store.SideHeading,
 	"deref": func(p *string) string {
 		if p == nil {
 			return ""

@@ -1,6 +1,11 @@
 {{/* Deck <option>s for the card form's deck select, swapped in when the topic
-     select changes. Context: deckOptionsData. */}}
+     select changes. Context: deckOptionsData.
+
+     Each option carries its deck's side headings, server-formatted, so
+     app.js can relabel the Front/Back textareas when the deck changes without
+     a round-trip or a JS copy of the "Front (English)" format. The edit page's
+     optgroup options (cards_show.html) carry the same attributes. */}}
 {{define "deck_options"}}
 <option value="">{{if .Decks}}Select a deck…{{else}}No decks in this topic{{end}}</option>
-{{range .Decks}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) $.Selected}}selected{{end}}>{{.Name}}</option>{{end}}
+{{range .Decks}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) $.Selected}}selected{{end}} data-front-heading="{{sideHeading "Front" .Field1Label}}" data-back-heading="{{sideHeading "Back" .Field2Label}}">{{.Name}}</option>{{end}}
 {{end}}

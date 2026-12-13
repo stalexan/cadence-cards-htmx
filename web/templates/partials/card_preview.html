@@ -54,10 +54,10 @@
 <p class="field-help">Nothing to preview yet — type in the fields above.</p>
 {{else}}
 <div class="answer-panel">
-  <h3>Front</h3>
+  <h3>{{or .FrontHeading "Front"}}</h3>
   <div class="markdown-content card-md">{{markdown .Front}}</div>
   <div class="answer-sep">
-    <h3>Back</h3>
+    <h3>{{or .BackHeading "Back"}}</h3>
     <div class="markdown-content card-md">{{markdown .Back}}</div>
   </div>
   {{with .Note}}

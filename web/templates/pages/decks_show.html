@@ -46,7 +46,7 @@
         </div>
         <div>
           <dt>Bidirectional Study</dt>
-          <dd>{{if $deck.IsBidirectional}}Enabled — cards are also studied back→front{{else}}Disabled{{end}}</dd>
+          <dd>{{if $deck.IsBidirectional}}Enabled — cards are also studied {{sideHeading "back" $deck.Field2Label}} → {{sideHeading "front" $deck.Field1Label}}{{else}}Disabled{{end}}</dd>
         </div>
       </dl>
     </div>

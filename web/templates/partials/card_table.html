@@ -75,8 +75,8 @@
       <table class="table">
         <thead>
           <tr>
-            <th><button class="th-sort" hx-get="{{.BasePath}}{{.SortLink "front"}}" hx-target="#card-table" hx-swap="outerHTML">Front{{if eq .Query.Sort "front"}}{{if eq .Query.Dir "desc"}}{{template "icon-arrow-down"}}{{else}}{{template "icon-arrow-up"}}{{end}}{{end}}</button></th>
-            <th>Back</th>
+            <th><button class="th-sort" hx-get="{{.BasePath}}{{.SortLink "front"}}" hx-target="#card-table" hx-swap="outerHTML">{{or .FrontHeading "Front"}}{{if eq .Query.Sort "front"}}{{if eq .Query.Dir "desc"}}{{template "icon-arrow-down"}}{{else}}{{template "icon-arrow-up"}}{{end}}{{end}}</button></th>
+            <th>{{or .BackHeading "Back"}}</th>
             {{if not .DeckID}}<th><button class="th-sort" hx-get="{{.BasePath}}{{.SortLink "deck"}}" hx-target="#card-table" hx-swap="outerHTML">Deck{{if eq .Query.Sort "deck"}}{{if eq .Query.Dir "desc"}}{{template "icon-arrow-down"}}{{else}}{{template "icon-arrow-up"}}{{end}}{{end}}</button></th>{{end}}
             <th><button class="th-sort" hx-get="{{.BasePath}}{{.SortLink "priority"}}" hx-target="#card-table" hx-swap="outerHTML">Priority{{if eq .Query.Sort "priority"}}{{if eq .Query.Dir "desc"}}{{template "icon-arrow-down"}}{{else}}{{template "icon-arrow-up"}}{{end}}{{end}}</button></th>
             <th><button class="th-sort" hx-get="{{.BasePath}}{{.SortLink "lastSeen"}}" hx-target="#card-table" hx-swap="outerHTML">Last seen{{if eq .Query.Sort "lastSeen"}}{{if eq .Query.Dir "desc"}}{{template "icon-arrow-down"}}{{else}}{{template "icon-arrow-up"}}{{end}}{{end}}</button></th>

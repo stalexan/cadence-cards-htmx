@@ -461,7 +461,7 @@ func TestDeckPageNewCardPrefillsTopicAndDeck(t *testing.T) {
 	if !strings.Contains(body, `<option value="`+itoa(deck.TopicID)+`" selected>Spanish</option>`) {
 		t.Errorf("topic not preselected: %s", body)
 	}
-	if !strings.Contains(body, `<option value="`+itoa(deck.ID)+`" selected>Vocab</option>`) {
+	if !strings.Contains(body, `<option value="`+itoa(deck.ID)+`" selected data-front-heading="Front" data-back-heading="Back">Vocab</option>`) {
 		t.Errorf("deck not preselected: %s", body)
 	}
 }

@@ -34,6 +34,11 @@ type cardTableData struct {
 	Tags     []string
 	BasePath string // hx-get target: /cards/table or /decks/{id}/cards
 	PushURL  string // hx-push-url base: /cards or /decks/{id}
+
+	// FrontHeading/BackHeading title the Front/Back columns: the cards' deck
+	// labels when every card on the page shares them, else plain Front/Back.
+	FrontHeading string
+	BackHeading  string
 }
 
 // cardTable builds table data from query params. deckID non-nil scopes the
@@ -76,6 +81,7 @@ func (s *Server) cardTable(r *http.Request, deckID *int64) (cardTableData, error
 		Now:   time.Now(),
 		Query: params,
 	}
+	data.FrontHeading, data.BackHeading = sharedSideHeadings(cards)
 	data.TotalPages = (total + cardsPerPage - 1) / cardsPerPage
 	if data.TotalPages == 0 {
 		data.TotalPages = 1
@@ -100,6 +106,23 @@ func (s *Server) cardTable(r *http.Request, deckID *int64) (cardTableData, error
 		}
 	}
 	return data, nil
+}
+
+// sharedSideHeadings returns the side headings the cards have in common: their
+// deck labels when every card's deck labels its sides identically (always so
+// on a deck page or a deck-filtered list), plain "Front"/"Back" when the page
+// mixes decks that disagree — one column header cannot name two languages.
+func sharedSideHeadings(cards []store.Card) (string, string) {
+	if len(cards) == 0 {
+		return "Front", "Back"
+	}
+	front, back := cards[0].SideHeadings()
+	for _, c := range cards[1:] {
+		if f, b := c.SideHeadings(); f != front || b != back {
+			return "Front", "Back"
+		}
+	}
+	return front, back
 }
 
 // StartItem and EndItem are the 1-based bounds of the current page, for the
@@ -292,6 +315,11 @@ type cardContentData struct {
 	Front string
 	Back  string
 	Note  string
+	// FrontHeading/BackHeading label the two textareas with the selected
+	// deck's side labels ("Front (English)"). app.js rewrites them in place
+	// when the deck select changes, from the option's data-*-heading.
+	FrontHeading string
+	BackHeading  string
 	// Instruction is echoed back on failure so a retry costs nothing, and
 	// cleared on success: the next press of an iterative feature carries a new
 	// instruction, and echoing the old one risks re-applying it.
@@ -305,16 +333,37 @@ type cardContentData struct {
 func (d cardFormData) ContentFields() cardContentData {
 	if d.Editing && d.Card != nil {
 		c := cardContentData{Front: d.Card.Front, Back: d.Card.Back}
+		c.FrontHeading, c.BackHeading = d.Card.SideHeadings()
 		if d.Card.Note != nil {
 			c.Note = *d.Card.Note
 		}
 		return c
 	}
 	c := cardContentData{Front: d.Params.Front, Back: d.Params.Back}
+	c.FrontHeading, c.BackHeading = store.Deck{}.SideHeadings()
+	for _, deck := range d.Decks {
+		if deck.ID == d.Params.DeckID {
+			c.FrontHeading, c.BackHeading = deck.SideHeadings()
+			break
+		}
+	}
 	if d.Params.Note != nil {
 		c.Note = *d.Params.Note
 	}
 	return c
+}
+
+// formSideHeadings resolves the side headings of the card form's selected
+// deck (the deckId every in-form POST carries), fetched server-side with the
+// requester's userID. Anything unresolvable — no deck yet, a foreign ID — is
+// plain "Front"/"Back": a heading is never worth failing a render over.
+func (s *Server) formSideHeadings(r *http.Request) (string, string) {
+	if deckID, _ := strconv.ParseInt(formStr(r, "deckId"), 10, 64); deckID > 0 {
+		if deck, err := s.store.GetDeck(r.Context(), userFrom(r).ID, deckID); err == nil {
+			return deck.SideHeadings()
+		}
+	}
+	return store.Deck{}.SideHeadings()
 }
 
 // handleCardDeckOptions re-renders just the deck <select> options when the
@@ -344,13 +393,15 @@ type deckOptionsData struct {
 const maxPreviewField = 64 << 10
 
 // cardPreviewData feeds the card_preview partial: the three markdown fields as
-// the author currently has them typed. The labels are static rather than the
-// deck's Field1Label/Field2Label — the preview exists to check formatting, and
-// resolving a deck would put a DB round-trip on a debounced keystroke path.
+// the author currently has them typed, headed by the selected deck's side
+// labels like the study screen. Resolving the deck is one primary-key lookup
+// on a debounced path, cheap next to the markdown render.
 type cardPreviewData struct {
-	Front string
-	Back  string
-	Note  string
+	Front        string
+	Back         string
+	Note         string
+	FrontHeading string
+	BackHeading  string
 	// Empty is true when all three fields are blank, so the panel can say so
 	// instead of rendering three empty boxes.
 	Empty bool
@@ -360,8 +411,9 @@ type cardPreviewData struct {
 // markdown. It runs the same markdown.Render the card and study pages use, so
 // the preview cannot drift from what saving actually produces — the same
 // reason POST /import/detect runs the real parsers rather than sniffing the
-// text in JavaScript. A pure render: no store access, and like the other live
-// hint endpoints it answers 200 in every branch so htmx always swaps.
+// text in JavaScript. Its only store access is the deck lookup for the
+// headings, and like the other live hint endpoints it answers 200 in every
+// branch so htmx always swaps.
 func (s *Server) handleCardPreview(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4*maxPreviewField)
 	if err := r.ParseForm(); err != nil {
@@ -373,6 +425,7 @@ func (s *Server) handleCardPreview(w http.ResponseWriter, r *http.Request) {
 		Back:  clampField(r.FormValue("back")),
 		Note:  clampField(r.FormValue("note")),
 	}
+	data.FrontHeading, data.BackHeading = s.formSideHeadings(r)
 	data.Empty = strings.TrimSpace(data.Front) == "" &&
 		strings.TrimSpace(data.Back) == "" &&
 		strings.TrimSpace(data.Note) == ""
@@ -404,6 +457,7 @@ func (s *Server) handleCardAssist(w http.ResponseWriter, r *http.Request) {
 		Note:        r.FormValue("note"),
 		Instruction: formStr(r, "instruction"),
 	}
+	d.FrontHeading, d.BackHeading = s.formSideHeadings(r)
 	if d.Instruction == "" {
 		d.Error = "Tell Claude what you want first — a few words is enough."
 		s.fragment(w, http.StatusOK, "card_content_fields", d)

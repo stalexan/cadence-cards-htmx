@@ -116,7 +116,8 @@ func (s *Store) loadSchedules(ctx context.Context, cardIDs []int64) (map[int64][
 
 const cardSelect = `
 	SELECT c.id, c.deck_id, d.name, d.topic_id, t.name, c.front, c.back, c.note,
-	       c.priority, c.tags, c.version, c.created_at, c.updated_at, d.is_bidirectional
+	       c.priority, c.tags, c.version, c.created_at, c.updated_at, d.is_bidirectional,
+	       d.field1_label, d.field2_label
 	FROM cards c
 	JOIN decks d ON d.id = c.deck_id
 	JOIN topics t ON t.id = d.topic_id`
@@ -127,8 +128,9 @@ func scanCard(row rowScanner) (Card, error) {
 	var priority, tags string
 	var bidir int
 	var created, updated string
+	var f1, f2 sql.NullString
 	if err := row.Scan(&c.ID, &c.DeckID, &c.DeckName, &c.TopicID, &c.TopicName, &c.Front, &c.Back,
-		&note, &priority, &tags, &c.Version, &created, &updated, &bidir); err != nil {
+		&note, &priority, &tags, &c.Version, &created, &updated, &bidir, &f1, &f2); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Card{}, ErrNotFound
 		}
@@ -138,6 +140,7 @@ func scanCard(row rowScanner) (Card, error) {
 	c.Priority = sm2.Priority(priority)
 	c.Tags = decodeTags(tags)
 	c.IsBidirectional = bidir == 1
+	c.Field1Label, c.Field2Label = nullStr(f1), nullStr(f2)
 	var err error
 	if c.CreatedAt, err = parseTime(created); err != nil {
 		return Card{}, err

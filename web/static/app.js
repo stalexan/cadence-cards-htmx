@@ -40,6 +40,37 @@
     }
   });
 
+  // ----- Card form: Front/Back labels follow the selected deck -----
+  // The deck select carries [data-side-headings]; each option holds its deck's
+  // headings ("Front (English)"), formatted server-side so the format lives in
+  // one place. Changing deck relabels the textareas in the same form and, like
+  // typing, refreshes an open preview so its headings follow too. The
+  // placeholder option has no attributes and falls back to Front/Back.
+  function syncSideHeadings(select) {
+    var form = select.form;
+    if (!form) return;
+    var opt = select.options[select.selectedIndex];
+    var front = (opt && opt.getAttribute("data-front-heading")) || "Front";
+    var back = (opt && opt.getAttribute("data-back-heading")) || "Back";
+    form.querySelectorAll("[data-side-heading]").forEach(function (el) {
+      el.textContent = el.getAttribute("data-side-heading") === "back" ? back : front;
+    });
+  }
+  function initSideHeadings(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches("select[data-side-headings]")) syncSideHeadings(root);
+    root.querySelectorAll("select[data-side-headings]").forEach(syncSideHeadings);
+  }
+  document.addEventListener("change", function (e) {
+    if (!e.target.matches || !e.target.matches("select[data-side-headings]")) return;
+    syncSideHeadings(e.target);
+    var source = e.target.form && e.target.form.querySelector("[data-preview-source]");
+    var panel = source && document.querySelector(source.getAttribute("data-preview-source"));
+    if (panel && !panel.hasAttribute("hidden")) {
+      panel.dispatchEvent(new Event("preview-input"));
+    }
+  });
+
   // ----- Copy to clipboard with a 2s checkmark -----
   // data-copy carries the text inline; data-copy-target names an element whose
   // current value is copied instead (the share dialog's YAML textarea, which is
@@ -370,6 +401,8 @@
   document.addEventListener("htmx:afterSwap", function (e) {
     initAutoresize(e.target);
     initTagInputs(e.target);
+    // Topic change swaps the deck options (target: the select itself).
+    initSideHeadings(e.target);
     if (e.target && e.target.id === "chat-messages") scrollChatToNewest();
     refreshPreview(e.target);
   });
@@ -413,5 +446,8 @@
     initAutoresize();
     initTagInputs();
     initProgress();
+    // A restored form (back/forward, reload) can keep a different deck
+    // selected than the server rendered.
+    initSideHeadings(document);
   });
 })();

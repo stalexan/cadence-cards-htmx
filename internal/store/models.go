@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"time"
 
 	"cadence-cards/internal/sm2"
@@ -64,6 +65,27 @@ func (d Deck) FieldLabels() (string, string) {
 	return f1, f2
 }
 
+// SideHeadings returns the headings the UI shows for the deck's two sides:
+// "Front (English)" when a label is set, plain "Front" otherwise.
+func (d Deck) SideHeadings() (string, string) {
+	return SideHeading("Front", d.Field1Label), SideHeading("Back", d.Field2Label)
+}
+
+// SideHeading names one side of a card together with its deck label, as
+// "Front (English)". A nil or blank label — or one that merely repeats the
+// side name — yields side alone, so a deck labelled "Front" never reads
+// "Front (Front)". side is used as given, so prose can pass "front".
+func SideHeading(side string, label *string) string {
+	if label == nil {
+		return side
+	}
+	l := strings.TrimSpace(*label)
+	if l == "" || strings.EqualFold(l, side) {
+		return side
+	}
+	return side + " (" + l + ")"
+}
+
 // Schedule is the SM-2 state of one study direction of a card.
 type Schedule struct {
 	ID         int64
@@ -107,8 +129,18 @@ type Card struct {
 	UpdatedAt time.Time
 
 	IsBidirectional bool
+	// Field1Label/Field2Label are the card's deck labels (nil when unset);
+	// SideHeadings formats them for display.
+	Field1Label *string
+	Field2Label *string
 	// Schedules: forward first, then reverse if present.
 	Schedules []Schedule
+}
+
+// SideHeadings returns the card's front/back headings from its deck's labels
+// (see Deck.SideHeadings).
+func (c Card) SideHeadings() (string, string) {
+	return Deck{Field1Label: c.Field1Label, Field2Label: c.Field2Label}.SideHeadings()
 }
 
 // ForwardSchedule returns the is_reversed=false schedule, or nil.
@@ -133,6 +165,8 @@ func (c Card) ReverseSchedule() *Schedule {
 
 // StudyItem is a schedule joined with its card and deck, with prompt/answer
 // resolved by direction (port of formatStudyCard in study-service.ts).
+// PromptLabel/AnswerLabel are the matching side headings, so a reversed card's
+// prompt is headed "Back (Spanish)" (see Deck.SideHeadings).
 type StudyItem struct {
 	CardID      int64
 	ScheduleID  int64

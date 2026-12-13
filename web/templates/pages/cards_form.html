@@ -24,7 +24,7 @@
       </div>
       <div class="field">
         <label class="label" for="f-deck">Deck</label>
-        <select class="input select" id="f-deck" name="deckId" required>
+        <select class="input select" id="f-deck" name="deckId" required data-side-headings>
           {{template "deck_options" (dict "Decks" $d.DecksForSelectedTopic "Selected" (printf "%d" $v.DeckID))}}
         </select>
       </div>
