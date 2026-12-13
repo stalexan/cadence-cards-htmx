@@ -2,7 +2,10 @@
 // based on the SuperMemo 2 (SM-2) algorithm developed by Piotr Woźniak.
 // Source: https://www.supermemo.com/en/blog/application-of-a-computer-to-improve-the-results-obtained-in-working-with-the-supermemo-method
 //
-// It is a direct port of web/src/lib/sm2.ts from cadence-cards-svelte. Unlike
+// It is a port of web/src/lib/sm2.ts from cadence-cards-svelte, with three
+// deliberate deviations documented where they live: DaysBetween rounds instead
+// of flooring, easiness is rounded by RoundEasiness, and a hesitant correct
+// answer grows the interval half as much (see HesitationSecondInterval). Unlike
 // the TypeScript version, "now" is always passed in explicitly so the day-based
 // due logic is deterministic and testable. Day boundaries are computed at local
 // midnight (time.Local), matching the source's use of the JS local timezone.
@@ -70,6 +73,26 @@ func InitialState() State {
 // EasinessDecimals is how many decimal places an easiness factor is kept to.
 const EasinessDecimals = 2
 
+// HesitationSecondInterval is the interval, in days, after a second correct
+// repetition graded CORRECT_WITH_HESITATION (perfect recall gets 6).
+//
+// A third deliberate deviation from the JS source: in classic SM-2 the grade
+// only moves the easiness factor, and q=4 vs q=5 differ by just 0.1, so a
+// hesitant answer was scheduled within a day or so of a perfect one (and
+// identically on the first two repetitions). A hesitant answer instead grows
+// the interval half as much: 3 days at the second repetition, then
+// interval × (1 + (EF−1)/2), never less than one day longer than before.
+// Easiness still follows the standard formula.
+const HesitationSecondInterval = 3
+
+// hesitationInterval is the rep ≥3 interval after a hesitant correct answer.
+// The prev+1 floor keeps a low-easiness card from stalling: at the 1.3 floor
+// the growth factor is 1.15, and round(1 × 1.15) would be 1 forever.
+func hesitationInterval(prev int, easiness float64) int {
+	grown := int(math.Round(float64(prev) * (1 + (easiness-1)/2)))
+	return max(prev+1, grown)
+}
+
 // RoundEasiness rounds an easiness factor to EasinessDecimals places.
 //
 // A second deliberate deviation from the JS source (alongside DaysBetween):
@@ -130,11 +153,16 @@ func CalculateNextInterval(original State, newGrade Grade, now time.Time) State 
 		newRepCount = 0
 	} else {
 		newRepCount = original.RepCount + 1
-		switch newRepCount {
-		case 1:
+		hesitant := newGrade == GradeCorrectWithHesitation
+		switch {
+		case newRepCount == 1:
 			newInterval = 1
-		case 2:
+		case newRepCount == 2 && hesitant:
+			newInterval = HesitationSecondInterval
+		case newRepCount == 2:
 			newInterval = 6
+		case hesitant:
+			newInterval = hesitationInterval(original.Interval, updated.Easiness)
 		default:
 			// For repetitions > 2, use the SM-2 formula.
 			newInterval = int(math.Round(float64(original.Interval) * updated.Easiness))

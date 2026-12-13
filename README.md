@@ -66,6 +66,12 @@ The classic SuperMemo-2 algorithm: grades map to quality 5 / 4 / 0; easiness upd
 6 days → `round(interval × easiness)`; an incorrect answer resets the interval to 1 day and the
 repetition count to 0.
 
+One deliberate departure: in classic SM-2, *Correct with Hesitation* only differs from *Perfect
+Recall* by 0.1 easiness, which lands it within a day or so of the same due date. Here a hesitant
+answer grows the interval half as much: 3 days instead of 6 at the second repetition, then
+`round(interval × (1 + (easiness − 1)/2))`, always at least a day longer than before. A 6-day card
+with easiness 2.7 goes to 11 days instead of 17.
+
 Due dates use **local-midnight day boundaries**, so a card due "tomorrow" is available at midnight
 in your timezone — which is why `TZ` matters (see [Configuration](#configuration)).
 

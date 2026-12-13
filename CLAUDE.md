@@ -74,11 +74,15 @@ and HTMX swapping fragments.
   `.env` can never override the container's env. A missing file is fine; `.env` is
   `.containerignore`d, so this is local-dev only.
 - `internal/sm2/` — pure SM-2 algorithm, a port of the Svelte app's `sm2.ts` **including its
-  tests**, verbatim except for two deliberate deviations the JS source lacks: `DaysBetween` rounds
-  instead of floors (DST fix), and easiness is put through `RoundEasiness` (2 dp) so the
-  binary-inexact EF increments cannot accumulate into stored values like `2.8000000000000003`.
-  Rounding is finer than the smallest increment the formula produces (0.02), so no due date moves.
-  `now` is always injected as a parameter.  Due-ness uses **local-midnight day
+  tests**, verbatim except for three deliberate deviations the JS source lacks: `DaysBetween` rounds
+  instead of floors (DST fix); easiness is put through `RoundEasiness` (2 dp) so the
+  binary-inexact EF increments cannot accumulate into stored values like `2.8000000000000003`
+  (rounding is finer than the smallest increment the formula produces, 0.02, so no due date moves);
+  and `CORRECT_WITH_HESITATION` grows the interval half as much as SM-2 would
+  (`HesitationSecondInterval` = 3 days at rep 2, then `interval × (1 + (EF−1)/2)`, floored at
+  `interval + 1`), because classic SM-2 separates q=4 from q=5 only by 0.1 EF, which scheduled a
+  hesitant answer within a day of a perfect one. Easiness still follows the standard formula, and
+  the YAML format is unaffected (it stores state, not the rule). `now` is always injected as a parameter.  Due-ness uses **local-midnight day
   boundaries** (`time.Local`), so the container's `TZ` matters.
 - `internal/yamlio/` — deck export/import, **byte-compatible** with the Svelte app's npm-yaml format
   (key order, defaults, `# ...` metadata header, date-only `LastSeen` as UTC calendar date,

@@ -90,6 +90,57 @@ func TestCalculateNextInterval(t *testing.T) {
 		}
 	})
 
+	// Go-only deviation: a hesitant correct answer grows the interval half as
+	// much as perfect recall, instead of differing only by 0.1 easiness.
+	t.Run("grows the interval half as much on CORRECT_WITH_HESITATION", func(t *testing.T) {
+		cases := []struct {
+			name           string
+			reps, interval int
+			easiness       float64
+			want           int
+		}{
+			{"first rep matches perfect", 0, 1, 2.5, 1},
+			{"second rep is 3 days, not 6", 1, 1, 2.5, HesitationSecondInterval},
+			{"6d at EF 2.7 -> 6 × 1.85", 2, 6, 2.7, 11},
+			{"17d at EF 2.8 -> 17 × 1.9", 3, 17, 2.8, 32},
+			{"steady hesitation at EF 2.5 -> 3 × 1.75", 2, 3, 2.5, 5},
+			{"never stalls at the EF floor", 2, 1, 1.3, 2},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				s := State{RepCount: c.reps, Interval: c.interval, Easiness: c.easiness}
+				got := CalculateNextInterval(s, GradeCorrectWithHesitation, now)
+				if got.Interval != c.want {
+					t.Errorf("interval = %d, want %d", got.Interval, c.want)
+				}
+				if got.RepCount != c.reps+1 {
+					t.Errorf("repCount = %d, want %d", got.RepCount, c.reps+1)
+				}
+				closeTo(t, got.Easiness, c.easiness, 1e-9) // q=4 leaves EF unchanged
+			})
+		}
+	})
+
+	// Intervals start at 3: graded normally, a rep ≥3 schedule was last set to
+	// at least HesitationSecondInterval days. Near the 1.3 EF floor perfect
+	// recall only grows ×1.4, so the hesitation path's +1-day floor can tie it
+	// (3d -> 4d either way); above that, hesitation must be strictly sooner.
+	t.Run("never schedules hesitation later than perfect recall", func(t *testing.T) {
+		for _, ef := range []float64{1.3, 1.5, 1.8, 2.5, 3.2} {
+			for _, iv := range []int{3, 6, 17, 60, 200} {
+				for _, reps := range []int{1, 2, 5} {
+					s := State{RepCount: reps, Interval: iv, Easiness: ef}
+					h := CalculateNextInterval(s, GradeCorrectWithHesitation, now).Interval
+					p := CalculateNextInterval(s, GradeCorrectPerfectRecall, now).Interval
+					if h > p || (ef >= 1.8 && h == p) {
+						t.Errorf("reps %d, interval %d, EF %v: hesitation %d, perfect %d",
+							reps, iv, ef, h, p)
+					}
+				}
+			}
+		}
+	})
+
 	t.Run("stamps lastSeen with now", func(t *testing.T) {
 		result := CalculateNextInterval(base, GradeCorrectPerfectRecall, now)
 		if result.LastSeen == nil || !result.LastSeen.Equal(now) {
