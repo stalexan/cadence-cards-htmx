@@ -276,6 +276,32 @@ go run ./cmd/cadence -list-users
 (scripting them with piped input, what they validate, what they invalidate) and on how
 authentication itself works.
 
+### Try the container locally
+
+To check a freshly built image before deploying it, run a throwaway container beside (not instead
+of) the deployed one:
+
+```bash
+podman build -t localhost/cadence-cards .
+podman run --rm --name cadence-test -p 127.0.0.1:3001:3000 -v cadence-test-data:/data \
+  -e COOKIE_SECURE=false -e ENABLE_PUBLIC_REGISTRATION=true localhost/cadence-cards
+# → http://localhost:3001
+```
+
+Port 3001 and the `cadence-test-data` volume keep it clear of the deployed instance's
+`127.0.0.1:3000` and its `cadence-data` volume. Add `-e CLAUDE_API_KEY=...` for the AI features and
+`-e TZ=...` for local due dates. Ctrl+C stops it; `--rm` removes the container, while the volume
+keeps its accounts and cards for the next run. Delete it when you are done:
+
+```bash
+podman volume rm cadence-test-data
+```
+
+**Never mount `cadence-data` into a test container.** A newer image migrates the database on
+startup, under the running server and out of reach of the image it is running. To try a build
+against real content, export topics or decks from the live app and import them into the test
+instance instead.
+
 ## Configuration
 
 All configuration is environment variables, and none of them are strictly required. `.env.example`
