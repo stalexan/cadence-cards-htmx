@@ -433,6 +433,20 @@
     if (input.value.trim()) input.form.requestSubmit();
   });
 
+  // ----- Enter in an inline helper input clicks its button -----
+  // An input carrying data-enter-clicks="<selector>" sits inside a larger form,
+  // so Enter would otherwise trigger implicit submission (creating the card
+  // instead of drafting it). Skips a disabled button so Enter during an
+  // in-flight request (hx-disabled-elt) doesn't fire twice.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing) return;
+    var input = e.target.closest && e.target.closest("[data-enter-clicks]");
+    if (!input) return;
+    e.preventDefault();
+    var btn = document.querySelector(input.getAttribute("data-enter-clicks"));
+    if (btn && !btn.disabled) btn.click();
+  });
+
   // ----- Progress bar width (CSP forbids inline style attributes) -----
   function initProgress(root) {
     (root || document).querySelectorAll("[data-progress]").forEach(function (el) {

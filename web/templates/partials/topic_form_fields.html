@@ -20,8 +20,9 @@
   <label class="label" for="f-seed">What are you studying?</label>
   <div class="suggest-row">
     <input class="input" id="f-seed" type="text" name="seed" value="{{.Seed}}"
-           placeholder="Mexican Spanish — vocabulary and grammar">
-    <button type="button" class="btn btn-secondary"
+           placeholder="Mexican Spanish — vocabulary and grammar"
+           data-enter-clicks="#suggest-settings">
+    <button type="button" id="suggest-settings" class="btn btn-secondary"
             hx-post="/topics/suggest" hx-include="closest form"
             hx-target="#topic-fields" hx-swap="innerHTML"
             hx-disabled-elt="this" hx-indicator="#suggest-spinner">

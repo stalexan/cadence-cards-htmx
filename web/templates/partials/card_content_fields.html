@@ -17,8 +17,9 @@
   <label class="label" for="f-assist">Draft with Claude</label>
   <div class="suggest-row">
     <input class="input" id="f-assist" type="text" name="instruction" value="{{.Instruction}}"
-           placeholder="Describe a new card, or tell Claude what to change…">
-    <button type="button" class="btn btn-secondary"
+           placeholder="Describe a new card, or tell Claude what to change…"
+           data-enter-clicks="#assist-draft">
+    <button type="button" id="assist-draft" class="btn btn-secondary"
             hx-post="/cards/assist" hx-include="closest form"
             hx-target="#card-content-fields" hx-swap="innerHTML"
             hx-disabled-elt="this" hx-indicator="#assist-spinner">

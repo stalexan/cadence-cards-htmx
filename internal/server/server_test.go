@@ -1081,6 +1081,29 @@ func TestCardFormsIncludeAssistBox(t *testing.T) {
 	}
 }
 
+// The assist and suggest inputs sit inside the card/topic form, so Enter would
+// submit it; app.js instead clicks the button their data-enter-clicks names.
+// Pin that the selector still resolves on every page that carries the box.
+func TestEnterInHelperBoxClicksItsButton(t *testing.T) {
+	app := newTestApp(t, nil)
+	app.login("t@example.com")
+	card := app.seed(false)
+
+	for path, id := range map[string]string{
+		"/cards/new":                             "assist-draft",
+		fmt.Sprintf("/cards/%d?edit=1", card.ID): "assist-draft",
+		"/topics/new":                            "suggest-settings",
+	} {
+		body := app.do("GET", path, nil).Body.String()
+		if !strings.Contains(body, `data-enter-clicks="#`+id+`"`) {
+			t.Errorf("%s: input does not route Enter to #%s", path, id)
+		}
+		if !strings.Contains(body, `id="`+id+`"`) {
+			t.Errorf("%s: no element with id %q for Enter to click", path, id)
+		}
+	}
+}
+
 // The disclosure is only worth hiding if it opens when it holds something: a
 // blank new-topic form collapses, an existing topic's settings do not.
 func TestTopicFormDisclosureOpensWhenItHasContent(t *testing.T) {
