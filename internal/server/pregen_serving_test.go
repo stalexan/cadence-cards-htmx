@@ -33,9 +33,10 @@ func TestPreGeneratedQuestionServedWithoutAICall(t *testing.T) {
 		t.Error("AI was consulted despite a stored question")
 	}
 	// It still opened a conversation seeded with the question.
-	conv, msgs, err := app.store.LatestConversationForSchedule(ctx, u.ID, sched.ID)
-	if err != nil || conv.ID == 0 || len(msgs) != 1 || msgs[0].Content != "Pre-baked: what is hola?" {
-		t.Errorf("conversation after pre-generated serve = %+v, %+v, %v", conv, msgs, err)
+	convID := oobConversationID(t, w.Body.String())
+	msgs, ok := app.srv.chats.Get(convID, u.ID, 1, sched.ID)
+	if !ok || len(msgs) != 1 || msgs[0].Content != "Pre-baked: what is hola?" {
+		t.Errorf("conversation %q after pre-generated serve = %+v, %v", convID, msgs, ok)
 	}
 
 	// Consumed: the next request hits the (erroring) live path.

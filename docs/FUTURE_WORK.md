@@ -5,8 +5,8 @@ rejected. Each deferred item notes the trigger that would make it worth building
 trigger fires, building it would be premature for a single-user, one-container deployment.
 
 The review's implemented outcomes, for context: prompt caching and per-operation model routing,
-typed AI error handling with distinct error bubbles, server-owned chat transcripts, stable cards
-across refresh, and nightly batch question pre-generation.
+typed AI error handling with distinct error bubbles, server-owned chat transcripts (since made
+ephemeral and in-memory), stable cards across refresh, and nightly batch question pre-generation.
 
 ## Deferred
 

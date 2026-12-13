@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"time"
 
 	"cadence-cards/internal/claude"
 	"cadence-cards/internal/store"
@@ -18,36 +19,43 @@ func (s *Server) topicConfig(r *http.Request, topicID int64) (store.Topic, claud
 	return topic, cfg, nil
 }
 
-// toClaudeMessages converts a stored transcript into the AI call's history.
-func toClaudeMessages(msgs []store.ChatMessage) []claude.Message {
-	out := make([]claude.Message, 0, len(msgs))
-	for _, m := range msgs {
-		out = append(out, claude.Message{Role: m.Role, Content: m.Content})
+// expiredChatMessage is the error bubble for a conversation ID the server no
+// longer knows — evicted after chat.IdleTTL, lost to a restart, or simply not
+// this user's. Rendered at 200 (htmx would discard a 404 body, leaving the send
+// button silently dead), and identical for every cause so nothing leaks.
+const expiredChatMessage = "This chat has expired — refresh the page to start a new one."
+
+// conversationFor loads the in-memory transcript referenced by the
+// conversationId form value ("" = no conversation yet). It must belong to the
+// user, the URL topic, and — for study chat — the given schedule (0 = topic
+// chat). On a miss it renders the expired-chat bubble (echoing message) and
+// reports !ok.
+func (s *Server) conversationFor(w http.ResponseWriter, r *http.Request, topicID, scheduleID int64, message string) (convID string, history []claude.Message, ok bool) {
+	convID = formStr(r, "conversationId")
+	if convID == "" {
+		return "", nil, true
 	}
-	return out
+	history, ok = s.chats.Get(convID, userFrom(r).ID, topicID, scheduleID)
+	if !ok {
+		s.fragment(w, http.StatusOK, "chat_exchange", chatExchangeData{
+			UserMessage: message, Assistant: expiredChatMessage, IsError: true,
+		})
+		return "", nil, false
+	}
+	return convID, history, true
 }
 
-// conversationFor loads the transcript referenced by the conversationId form
-// value (0 = no conversation yet). The conversation must belong to the user,
-// the URL topic, and — for study chat — the given schedule; anything else is a
-// 404, exactly like any other missing-or-not-owned resource.
-func (s *Server) conversationFor(w http.ResponseWriter, r *http.Request, topicID int64, scheduleID *int64) (convID int64, history []store.ChatMessage, ok bool) {
-	convID = int64(formInt(r, "conversationId", 0))
-	if convID == 0 {
-		return 0, nil, true
+// saveExchange records a successful user/assistant exchange, opening the
+// conversation if this is its first. It returns the (possibly new) ID; a
+// conversation evicted mid-request is reopened with just this exchange.
+func (s *Server) saveExchange(r *http.Request, convID string, topicID, scheduleID int64, user, reply string) string {
+	userID := userFrom(r).ID
+	exchange := []claude.Message{{Role: "user", Content: user}, {Role: "assistant", Content: reply}}
+	now := time.Now()
+	if convID != "" && s.chats.Append(convID, userID, topicID, scheduleID, exchange, now) {
+		return convID
 	}
-	conv, msgs, err := s.store.GetConversationMessages(r.Context(), userFrom(r).ID, convID)
-	if err != nil {
-		s.storeError(w, r, err)
-		return 0, nil, false
-	}
-	if conv.TopicID != topicID ||
-		(scheduleID == nil) != (conv.ScheduleID == nil) ||
-		(scheduleID != nil && *conv.ScheduleID != *scheduleID) {
-		http.NotFound(w, r)
-		return 0, nil, false
-	}
-	return convID, msgs, true
+	return s.chats.Create(userID, topicID, scheduleID, exchange, now)
 }
 
 func (s *Server) handleChatIndex(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +72,7 @@ func (s *Server) handleChatIndex(w http.ResponseWriter, r *http.Request) {
 type chatComposerData struct {
 	PostURL        string
 	Placeholder    string
-	ConversationID int64
+	ConversationID string
 	ScheduleID     int64
 }
 
@@ -100,7 +108,7 @@ type chatExchangeData struct {
 	UserMessage    string
 	Assistant      string
 	IsError        bool
-	ConversationID int64
+	ConversationID string
 }
 
 func (s *Server) handleChatMessage(w http.ResponseWriter, r *http.Request) {
@@ -120,39 +128,25 @@ func (s *Server) handleChatMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Message is required", http.StatusBadRequest)
 		return
 	}
-	convID, history, ok := s.conversationFor(w, r, id, nil)
+	convID, history, ok := s.conversationFor(w, r, id, 0, message)
 	if !ok {
 		return
 	}
 	isFirst := len(history) == 0
 
-	reply, err := s.ai.ChatAboutTopic(r.Context(), cfg, message, toClaudeMessages(history), isFirst)
+	reply, err := s.ai.ChatAboutTopic(r.Context(), cfg, message, history, isFirst)
 	data := chatExchangeData{UserMessage: message, ConversationID: convID}
 	if err != nil {
 		// Keep the conversation alive with an error bubble (matches the
 		// Svelte chat's failure handling), with distinct copy per failure
-		// class. A failed exchange leaves the stored transcript untouched.
+		// class. A failed exchange leaves the transcript untouched.
 		data.Assistant = aiErrorMessage(err)
 		data.IsError = true
 		s.fragment(w, http.StatusOK, "chat_exchange", data)
 		return
 	}
 
-	userID := userFrom(r).ID
-	exchange := []store.ChatMessage{
-		{Role: "user", Content: message},
-		{Role: "assistant", Content: reply},
-	}
-	if convID == 0 {
-		convID, err = s.store.CreateConversation(r.Context(), userID, id, nil, exchange)
-	} else {
-		err = s.store.AppendChatMessages(r.Context(), userID, convID, exchange)
-	}
-	if err != nil {
-		s.storeError(w, r, err)
-		return
-	}
 	data.Assistant = reply
-	data.ConversationID = convID
+	data.ConversationID = s.saveExchange(r, convID, id, 0, message, reply)
 	s.fragment(w, http.StatusOK, "chat_exchange", data)
 }

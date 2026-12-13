@@ -208,15 +208,14 @@ func (s *Server) handleStudySession(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// studyCardData feeds the study_card.html fragment. Messages restores an
-// existing chat when the same card is re-served after a refresh; it is empty
-// for a freshly picked card. All nested partial data (progress bar, grade
-// area, composer) is typed and built here rather than assembled with dict in
-// the template.
+// studyCardData feeds the study_card.html fragment. Chats are ephemeral, so
+// every serve — including a refresh that re-serves the same card — starts with
+// an empty chat and a pending question. All nested partial data (progress bar,
+// grade area, composer) is typed and built here rather than assembled with
+// dict in the template.
 type studyCardData struct {
 	Item      store.StudyItem
 	Params    studyParams
-	Messages  []store.ChatMessage
 	Progress  progressData
 	GradeArea gradeAreaData
 	Composer  chatComposerData
@@ -281,8 +280,9 @@ func (s *Server) handleStudyNext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Resume: a scheduleId in the URL (put there by this handler's own
-	// HX-Push-Url) means a refresh mid-card — re-serve that card with its
-	// transcript instead of burning a fresh question on a random one. A card
+	// HX-Push-Url) means a refresh mid-card — re-serve that card rather than
+	// a random one. Its chat is not restored (transcripts are ephemeral), so
+	// the pending stub asks for a fresh question. A card
 	// that is gone, foreign, from another topic, or no longer due (e.g.
 	// refreshed after grading) falls through to a fresh pick.
 	var data studyCardData
@@ -293,14 +293,7 @@ func (s *Server) handleStudyNext(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		case err == nil && itemTopicID == topicID && resumed.State.IsDue(now):
-			conv, msgs, err := s.store.LatestConversationForSchedule(r.Context(), userID, p.ScheduleID)
-			if err != nil {
-				s.serverError(w, r, err)
-				return
-			}
 			data.Item = resumed
-			data.Messages = msgs
-			data.Composer.ConversationID = conv.ID
 		}
 	}
 	if data.Item.ScheduleID == 0 {
@@ -364,7 +357,7 @@ func (s *Server) studyItemFor(w http.ResponseWriter, r *http.Request) (store.Stu
 type studyQuestionData struct {
 	Question       string
 	IsError        bool
-	ConversationID int64
+	ConversationID string
 }
 
 func (s *Server) handleStudyQuestion(w http.ResponseWriter, r *http.Request) {
@@ -389,8 +382,8 @@ func (s *Server) handleStudyQuestion(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			// Distinct copy per failure class, and the card's own prompt so
 			// the user can keep studying without the assistant (same fallback
-			// shape the Svelte UI used). No conversation row: the chat
-			// handler creates one lazily on the first successful exchange.
+			// shape the Svelte UI used). No conversation yet: the chat
+			// handler opens one lazily on the first successful exchange.
 			s.fragment(w, http.StatusOK, "study_question", studyQuestionData{
 				Question: aiErrorMessage(err) + " You can practice with the following prompt: " + item.Prompt,
 				IsError:  true,
@@ -401,12 +394,8 @@ func (s *Server) handleStudyQuestion(w http.ResponseWriter, r *http.Request) {
 		slog.Info("served pre-generated question", "scheduleId", item.ScheduleID)
 	}
 
-	convID, err := s.store.CreateConversation(r.Context(), userID, topicID, &item.ScheduleID,
-		[]store.ChatMessage{{Role: "assistant", Content: question}})
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
+	convID := s.chats.Create(userID, topicID, item.ScheduleID,
+		[]claude.Message{{Role: "assistant", Content: question}}, time.Now())
 	s.fragment(w, http.StatusOK, "study_question", studyQuestionData{
 		Question:       question,
 		ConversationID: convID,
@@ -424,40 +413,26 @@ func (s *Server) handleStudyChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	topicID, _ := pathID(r, "topicId") // already validated by studyItemFor
-	convID, history, ok := s.conversationFor(w, r, topicID, &item.ScheduleID)
+	convID, history, ok := s.conversationFor(w, r, topicID, item.ScheduleID, answer)
 	if !ok {
 		return
 	}
 
 	card := claude.CardContent{Front: item.Prompt, Back: item.Answer, Note: item.Note}
-	reply, err := s.ai.ChatAboutQuestion(r.Context(), cfg, card, answer, toClaudeMessages(history))
+	reply, err := s.ai.ChatAboutQuestion(r.Context(), cfg, card, answer, history)
 	data := chatExchangeData{UserMessage: answer, ConversationID: convID}
 	if err != nil {
-		// A failed exchange leaves the stored transcript untouched.
+		// A failed exchange leaves the transcript untouched.
 		data.Assistant = aiErrorMessage(err)
 		data.IsError = true
 		s.fragment(w, http.StatusOK, "chat_exchange", data)
 		return
 	}
 
-	userID := userFrom(r).ID
-	exchange := []store.ChatMessage{
-		{Role: "user", Content: answer},
-		{Role: "assistant", Content: reply},
-	}
-	if convID == 0 {
-		// Question generation failed earlier (or predates conversations):
-		// open the conversation on the first successful exchange.
-		convID, err = s.store.CreateConversation(r.Context(), userID, topicID, &item.ScheduleID, exchange)
-	} else {
-		err = s.store.AppendChatMessages(r.Context(), userID, convID, exchange)
-	}
-	if err != nil {
-		s.storeError(w, r, err)
-		return
-	}
+	// convID is "" when question generation failed earlier: the
+	// conversation opens on this first successful exchange.
 	data.Assistant = reply
-	data.ConversationID = convID
+	data.ConversationID = s.saveExchange(r, convID, topicID, item.ScheduleID, answer, reply)
 	s.fragment(w, http.StatusOK, "chat_exchange", data)
 }
 

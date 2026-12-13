@@ -81,12 +81,13 @@ there's no in-memory client state:
   card's `scheduleId`) lives in the **URL query string**, re-threaded through every fragment
   request. The server is stateless per request — and because `/next` responses push the updated
   session URL via `HX-Push-Url`, refreshing or hitting back mid-session re-serves the same card
-  with its transcript instead of burning a fresh Claude call on a random one.
-- **Chat transcripts** live in **SQLite** (`conversations`/`chat_messages`, keyed by a
-  server-issued conversation ID that is the only chat state in the DOM). The server owns the
-  history replayed to Claude, so it can't be forged client-side, request bodies don't grow with
-  turn count, and a mid-card refresh restores the conversation. Untouched conversations are
-  pruned by the hourly maintenance ticker after `store.ConversationTTL`.
+  rather than a random one.
+- **Chat transcripts** are **ephemeral and in server memory** (`internal/chat`, keyed by a random
+  server-issued ID that is the only chat state in the DOM) — never written to SQLite. The server
+  still owns the history replayed to Claude, so it can't be forged client-side and request bodies
+  don't grow with turn count. A refresh, a restart, or `chat.IdleTTL` (24h, swept by the hourly
+  maintenance ticker) ends the chat; a re-served card starts over with a fresh question, and a
+  message sent on a vanished conversation gets an "expired" error bubble.
 - **Everything else** (cards, decks, schedules, users) lives in SQLite, queried fresh each request.
 
 ### Why this shape fits the project's constraints

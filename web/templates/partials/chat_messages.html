@@ -1,7 +1,8 @@
 {{/* Chat bubbles. chat_exchange is the POST response for both the topic chat
      and the study chat: a user bubble + an assistant bubble appended to the
      message list, plus an OOB update of the hidden #chat-conversation input
-     (the transcript itself is server-owned — the DOM carries only the ID).
+     (the transcript itself lives in server memory — the DOM carries only the
+     opaque ID, so the browser can never supply the history sent to Claude).
 
      The copy button lives *inside* the assistant bubble (absolutely
      positioned) rather than beside it, which is why the bubble carries extra

@@ -43,8 +43,9 @@ and how authentication works.
   pre-review state and reapplies, so second-guessing yourself never compounds the interval.
 - **Skip** a card without grading it, with a confirmation so you don't do it by accident.
 - A progress bar tracks the session, and **the whole session lives in the URL** — including the
-  current card — while chat transcripts live in the database. Refresh, hit back, or bookmark
-  mid-session and you come back to the same card with its conversation intact.
+  current card. Refresh, hit back, or bookmark mid-session and you come back to the same card.
+  Chats are **ephemeral**: they are held in server memory only, never written to the database,
+  so a refresh starts that card's chat over with a fresh question.
 
 ### Set up a session the way you want
 

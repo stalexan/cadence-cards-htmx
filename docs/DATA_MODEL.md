@@ -17,21 +17,21 @@ all of them; when it disagrees with the `.sql` files, the `.sql` files are right
 ```
 users ─┬─< sessions
        │
-       └─< topics ─┬─< decks ──< cards ──< schedules ─┬─< generated_questions (0..1)
-                   │                                  │
-                   └─< conversations >────────────────┘ (nullable)
-                            │
-                            └─< chat_messages
+       └─< topics ──< decks ──< cards ──< schedules ──< generated_questions (0..1)
 ```
 
 Every arrow is `ON DELETE CASCADE`. Deleting a user erases everything they own; deleting a topic
-takes its decks, cards, schedules and conversations with it. There are no soft deletes and no
+takes its decks, cards and schedules with it. There are no soft deletes and no
 orphan-cleanup jobs — cascade does all of it, which is why `foreign_keys(ON)` is set on every
 connection rather than left at SQLite's off-by-default.
 
 The spine is **`users → topics → decks → cards → schedules`**. Everything else hangs off it:
-`sessions` off users, `conversations`/`chat_messages` off topics, `generated_questions` off
-schedules.
+`sessions` off users, `generated_questions` off schedules.
+
+**Chat transcripts are not in the database.** They live in server memory (`internal/chat`),
+keyed by an opaque ID that is the only chat state in the DOM, and are lost on refresh, on restart,
+or after a day idle. Migration `0007_drop_chat_conversations.sql` dropped the `conversations` and
+`chat_messages` tables that `0003` had created, along with every transcript stored in them.
 
 ## Column conventions
 
@@ -188,47 +188,6 @@ baseline exists" marker — the other four are legitimately NULL or zero after a
 `ResetProgress` clears the snapshot along with the state (nothing left to rewind); YAML import
 clears it too.
 
-### `conversations` and `chat_messages`
-
-Server-owned chat transcripts. The browser holds only a conversation ID, so history can't be forged
-client-side and request bodies don't grow with turn count.
-
-`conversations`:
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | INTEGER PK | |
-| `topic_id` | INTEGER FK → `topics(id)` CASCADE | **No `user_id` column** — ownership resolves through the topic, per the authorization rule below. |
-| `schedule_id` | INTEGER FK → `schedules(id)` CASCADE, nullable | NULL = free-form topic chat; set = study chat about that card direction. |
-| `created_at`, `updated_at` | TEXT | `updated_at` is bumped on every append and drives TTL pruning. |
-
-`chat_messages`:
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | INTEGER PK | Also the ordering key — messages are read `ORDER BY id`, not by timestamp. |
-| `conversation_id` | INTEGER FK → `conversations(id)` CASCADE | |
-| `role` | TEXT CHECK `('user','assistant')` | |
-| `content` | TEXT NOT NULL | Raw text; markdown rendering happens at display time. |
-| `created_at` | TEXT | |
-
-Both chat modes share these two tables. `chat_messages` has no mode flag — the only thing that
-distinguishes a topic chat from a study chat is the parent conversation's nullable `schedule_id`, so
-appends, the `ORDER BY id` read, the `updated_at` bump and the TTL sweep are all mode-agnostic.
-`CreateConversation` is the single entry point and branches only on whether a schedule was given,
-and then only in its **authorization join**: the topic-chat insert scopes through `topics.user_id`
-alone, while the study-chat insert walks `schedules → cards → decks → topics` so it verifies both
-that the user owns the topic *and* that the schedule belongs to it (a mismatch inserts zero rows →
-`ErrNotFound`). The modes diverge above this layer, in `internal/claude` — `ChatAboutTopic` versus
-`ChatAboutQuestion` build different prompts from the same stored turns.
-
-Indexes: `idx_conversations_topic_id`, `idx_conversations_schedule_id` (restoring the chat after a
-mid-card refresh), `idx_conversations_updated_at` (the TTL sweep),
-`idx_chat_messages_conversation_id`.
-
-Retention: conversations untouched for `store.ConversationTTL` (7 days) are deleted by the hourly
-ticker; messages cascade. This is the only user data in the app that expires on its own.
-
 ### `generated_questions`
 
 Questions pre-generated overnight by `internal/pregen` via the Anthropic Message Batches API, for
@@ -328,7 +287,7 @@ more than one statement goes through it.
 
 Embedded `.sql` files in `internal/store/migrations/`, applied by `store.migrate()` in filename
 order, each in its own transaction, tracked in `schema_migrations`. **Forward-only** — add
-`0006_*.sql`; never edit an applied file, because applied files aren't re-run and every deployed
+`0008_*.sql`; never edit an applied file, because applied files aren't re-run and every deployed
 database would diverge from a fresh one.
 
 Migrations run automatically at startup, so a deploy is just a restart. The exceptions are

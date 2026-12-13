@@ -51,6 +51,7 @@ func (s stubAI) AssistCard(_ context.Context, actx claude.CardAssistContext, _ c
 type testApp struct {
 	t       *testing.T
 	store   *store.Store
+	srv     *Server
 	handler http.Handler
 	cookie  *http.Cookie
 }
@@ -69,11 +70,11 @@ func newTestApp(t *testing.T, ai AI) *testApp {
 	if ai == nil {
 		ai = stubAI{question: "What does 'hola' mean?", reply: "Correct!"}
 	}
-	_, handler, err := New(cfg, st, ai)
+	srv, handler, err := New(cfg, st, ai)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &testApp{t: t, store: st, handler: handler}
+	return &testApp{t: t, store: st, srv: srv, handler: handler}
 }
 
 // do performs a request with the session cookie and a trusted client IP.
@@ -318,9 +319,9 @@ func TestStudyLoop(t *testing.T) {
 		t.Errorf("question = %d, body %q", w.Code, w.Body.String())
 	}
 
-	// Chat about the answer (conversationId 0 = opened lazily server-side).
+	// Chat about the answer (empty conversationId = opened lazily server-side).
 	w = app.do("POST", "/study/1/chat", url.Values{
-		"scheduleId": {itoa(sched.ID)}, "message": {"it means hello"}, "conversationId": {"0"},
+		"scheduleId": {itoa(sched.ID)}, "message": {"it means hello"}, "conversationId": {""},
 	})
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Correct!") {
 		t.Errorf("chat = %d", w.Code)
@@ -471,7 +472,7 @@ func TestChatMessage(t *testing.T) {
 	app.login("t@example.com")
 	app.seed(false)
 
-	w := app.do("POST", "/chat/1/message", url.Values{"message": {"what does hola mean?"}, "conversationId": {"0"}})
+	w := app.do("POST", "/chat/1/message", url.Values{"message": {"what does hola mean?"}, "conversationId": {""}})
 	if w.Code != http.StatusOK {
 		t.Fatalf("chat = %d", w.Code)
 	}
@@ -481,9 +482,13 @@ func TestChatMessage(t *testing.T) {
 		t.Errorf("markdown not rendered: %s", body)
 	}
 	// OOB update hands the browser the server-issued conversation ID — the
-	// transcript itself stays server-side.
+	// transcript itself stays in server memory.
 	if !strings.Contains(body, `id="chat-conversation"`) || !strings.Contains(body, "hx-swap-oob") {
 		t.Error("missing OOB conversation-ID update")
+	}
+	u, _, _ := app.store.GetUserByEmail(context.Background(), "t@example.com")
+	if msgs, ok := app.srv.chats.Get(oobConversationID(t, body), u.ID, 1, 0); !ok || len(msgs) != 2 {
+		t.Errorf("topic chat transcript = %+v, %v; want 2 turns", msgs, ok)
 	}
 }
 

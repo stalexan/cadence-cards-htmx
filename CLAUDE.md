@@ -63,7 +63,8 @@ and HTMX swapping fragments.
   A root package is required because `go:embed` cannot reach outside its own directory, and
   `git describe` is unavailable at build time (`.git` is `.containerignore`d). See `docs/VERSIONING.md`.
 - `cmd/cadence/` — wiring only: config → store/migrations → server → graceful shutdown; hourly
-  maintenance ticker (session/conversation cleanup, rate-limiter pruning, and the nightly question
+  maintenance ticker (session cleanup, idle-chat eviction and rate-limiter pruning via
+  `srv.Cleanup`, and the nightly question
   pre-generation batch via `internal/pregen`); `-version`, `-create-user`, `-reset-password`, `-list-users`, and `-backup` CLI. `-version` is handled before
   the logger, `config.Load`, and `store.Open`, so it works with a broken env and never migrates.
   `docs/USER_MANAGEMENT.md` documents the account commands and the auth path they feed.
@@ -141,6 +142,12 @@ and HTMX swapping fragments.
   clean, fill all seven prompt fields, carry `Provenance`, and contain **no SM-2 state**, so cards
   arrive new and the first study session is a full one. A broken sample fails `go test` (and the
   container build), never a new account's first click.
+- `internal/chat/` — the **ephemeral** chat-transcript store: a mutex-guarded in-memory map keyed
+  by a random 128-bit ID, scoped to (user, topic, schedule — 0 for topic chat). Nothing is written
+  to SQLite; transcripts vanish on restart or after `chat.IdleTTL` (24h idle, evicted by
+  `Server.Cleanup` on the hourly ticker). `Get` treats missing and not-owned identically and
+  returns a copy, so the AI call runs without the lock. Handlers authorize the topic/schedule via
+  the store *before* creating a conversation, since this package does no authorization of its own.
 - `internal/pregen/` — nightly Message Batches job pre-generating questions for cards due within
   24h (`generated_questions` table, consumed on serve, invalidated on card edit/reset).
   Deliberately **not** on the `server.AI` interface — handlers never batch, so handler tests stay
@@ -175,9 +182,8 @@ and HTMX swapping fragments.
 
 `users → topics → decks → cards → schedules`, all cascade-deleting downward.  A card has one
 schedule per study direction (`is_reversed`, `UNIQUE(card_id, is_reversed)`); SM-2 state lives on
-the schedule. Chat transcripts live in `conversations` (owned by a topic, optionally tied to a
-schedule; both cascade) with their `chat_messages`, pruned after `store.ConversationTTL` by the
-hourly ticker. Topics carry six prompt-config columns consumed by `internal/claude` (plus `name`,
+the schedule. Chat transcripts are **not** in the database (see `internal/chat/`; migration 0007
+dropped the old `conversations`/`chat_messages` tables). Topics carry six prompt-config columns consumed by `internal/claude` (plus `name`,
 the seventh `TopicConfig` field), and three provenance columns (`author`, `license`, `source`) that
 no prompt ever sees. Tags are
 a JSON array in `cards.tags` (queried with `json_each`). Timestamps are RFC3339 UTC `TEXT` with
@@ -206,8 +212,11 @@ millisecond precision (`store.timeFormat`).
   Always read repeated params with `url.Values["deckIds"]` (one parser covers query and form);
   reading only the first value was a bug in the Svelte app that this rewrite deliberately fixes
   (along with honoring `priority`/`includeNew`/`limit`). Chat transcripts are the exception: they
-  live server-side in `conversations`/`chat_messages`, and the DOM carries only the conversation
-  ID — never replay browser-supplied history to Claude.
+  are **ephemeral, in server memory only** (`internal/chat`) — never persist them — and the DOM
+  carries only the opaque conversation ID; never replay browser-supplied history to Claude. A
+  refresh re-serves the card but not its chat (the pending stub asks for a fresh question), and a
+  send on a vanished or foreign ID gets the "expired" error bubble at 200, not a 404 (htmx would
+  discard the body).
 - **Client IP**: trust only the rightmost `X-Forwarded-For` entry (the one `tailscale serve`, or
   any front proxy, wrote); everything to its left and `X-Real-IP` are spoofable — `tailscale serve`
   passes a client's `X-Real-IP` straight through. `TestResolveClientIP` pins this. CSRF

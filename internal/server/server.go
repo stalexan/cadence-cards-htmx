@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"time"
 
+	"cadence-cards/internal/chat"
 	"cadence-cards/internal/claude"
 	"cadence-cards/internal/config"
 	"cadence-cards/internal/ratelimit"
@@ -29,6 +31,7 @@ type Server struct {
 	store        *store.Store
 	ai           AI
 	limiter      *ratelimit.Limiter
+	chats        *chat.Store // ephemeral, in-memory chat transcripts
 	pages        map[string]*template.Template
 	partials     *template.Template
 	assetVersion string
@@ -49,6 +52,7 @@ func New(cfg config.Config, st *store.Store, ai AI) (*Server, http.Handler, erro
 		store:        st,
 		ai:           ai,
 		limiter:      ratelimit.New(cfg.DisableRateLimiting),
+		chats:        chat.New(),
 		pages:        pages,
 		partials:     partials,
 		assetVersion: av,
@@ -159,10 +163,13 @@ func New(cfg config.Config, st *store.Store, ai AI) (*Server, http.Handler, erro
 	return s, h, nil
 }
 
-// Cleanup drops expired rate-limiter entries (called from the app's hourly
-// maintenance ticker).
+// Cleanup drops expired rate-limiter entries and idle chat transcripts
+// (called from the app's hourly maintenance ticker).
 func (s *Server) Cleanup(now time.Time) {
 	s.limiter.Cleanup(now)
+	if n := s.chats.Cleanup(now); n > 0 {
+		slog.Info("evicted idle chats", "count", n)
+	}
 }
 
 // cacheStatic marks embedded assets long-lived (they change with the binary).
