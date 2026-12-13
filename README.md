@@ -1,8 +1,10 @@
 # Cadence Cards
 
-A self-hosted flashcard app with SM-2 spaced repetition, where **Claude quizzes you** instead of
-just showing you the answer. Each card becomes a question generated from its content; you type your
-answer, Claude tells you what you got right and where you were fuzzy, and then you grade yourself.
+A self-hosted flashcard app with SM-2 spaced repetition, where **an AI tutor quizzes you** instead
+of just showing you the answer. Each card becomes a question generated from its content; you type
+your answer, the tutor tells you what you got right and where you were fuzzy, and then you grade
+yourself. The tutor is Claude by default; Mistral, OpenAI, or any OpenAI-compatible server (such as
+a local Ollama) work too — see [AI providers](#ai-providers).
 The whole thing is a single Go binary and one SQLite file — one container to run, one file to back
 up, no NPM, no build step.
 
@@ -30,9 +32,9 @@ and how authentication works.
 - **Tags** (free-form, chip-style entry) and a **note** field per card for context that isn't part
   of the question or answer.
 
-### Study with Claude
+### Study with an AI tutor
 
-- Claude reads the card server-side and asks you a question about it — not the literal card front,
+- The tutor reads the card server-side and asks you a question about it — not the literal card front,
   but a question that tests whether you actually understand it.
 - Answer in the chat and get a reply that corrects and expands. Enter sends, Shift+Enter adds a
   newline. Replies render as Markdown and each has a copy button.
@@ -83,16 +85,16 @@ direction, each with its own **Reset Progress** button.
 Separate from studying, each topic has a free-form chat page — useful for "explain this differently"
 or "how does X relate to Y" without being tied to a specific card.
 
-### Tune Claude per topic
+### Tune the tutor per topic
 
 Each topic carries its own prompt configuration, all optional and all with sensible fallbacks:
 
 | Field | What it changes | Fallback |
 | --- | --- | --- |
 | Topic Description | "specializing in …" | the topic name |
-| Expertise | the role Claude takes ("a knowledgeable {topic} {expertise}") | `tutor` |
-| Focus | what Claude emphasizes when questioning you | `concepts and principles` |
-| Context Type | the kind of extra context Claude volunteers | `additional context` |
+| Expertise | the role the tutor takes ("a knowledgeable {topic} {expertise}") | `tutor` |
+| Focus | what the tutor emphasizes when questioning you | `concepts and principles` |
+| Context Type | the kind of extra context the tutor volunteers | `additional context` |
 | Example | a worked exchange injected into the prompt to set the house style | a generic built-in |
 | Question Prompt | extra instructions appended to every question-generation request | *(none)* |
 
@@ -117,7 +119,7 @@ view you're looking at is a link you can share or bookmark:
 
 - **Export** any deck as YAML, with or without SM-2 study progress. Copy it from a dialog or
   download it as `<deck_name>_cards.yaml`.
-- **Export a whole topic** — its Claude configuration and, optionally, every deck and card it owns —
+- **Export a whole topic** — its tutor configuration and, optionally, every deck and card it owns —
   as `<topic_name>_topic.yaml`. Leave the decks toggle off for a configuration-only file.
 - **Import** by choosing a `.yaml` file, dropping one onto the page, or pasting YAML (1 MB limit) on
   the single **Import** page. A chosen or dropped file is read into the text box, so you can see and
@@ -231,8 +233,8 @@ and your five most recent reviews.
 - Sessions are **server-side and revocable** (30 days), stored only as a SHA-256 hash. Changing your
   password signs out every other session.
 - Progressive lockouts on failed logins (per IP and per account) and a general per-IP request limit.
-- Strict Content-Security-Policy: no inline scripts or styles, no `unsafe-eval`. Claude's replies
-  are rendered as Markdown with raw HTML escaped.
+- Strict Content-Security-Policy: no inline scripts or styles, no `unsafe-eval`. The tutor's replies
+  are rendered as Markdown with any raw HTML dropped.
 
 ## Try it locally
 
