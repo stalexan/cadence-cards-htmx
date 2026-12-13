@@ -296,8 +296,25 @@ podman run --rm --name cadence-test -p 127.0.0.1:3001:3000 -v cadence-test-data:
 ```
 
 Port 3001 and the `cadence-test-data` volume keep it clear of the deployed instance's
-`127.0.0.1:3000` and its `cadence-data` volume. Add `-e CLAUDE_API_KEY=...` for the AI features and
-`-e TZ=...` for local due dates. Ctrl+C stops it; `--rm` removes the container, while the volume
+`127.0.0.1:3000` and its `cadence-data` volume. Add `-e TZ=...` for local due dates.
+
+A plain `podman run` sees only the variables on its own command line: it does not read the Quadlet
+unit's `cadence-cards.env`, and `.env` is never in the image. For the AI features (and the rest of
+your deployed config), reuse the deployed env file and override the two settings a local http test
+needs — `-e` is applied after `--env-file`, so it wins:
+
+```bash
+podman run --rm --name cadence-test -p 127.0.0.1:3001:3000 -v cadence-test-data:/data \
+  --env-file ~/.config/containers/systemd/cadence-cards.env \
+  -e COOKIE_SECURE=false -e ENABLE_PUBLIC_REGISTRATION=true localhost/cadence-cards
+```
+
+To pass only the key, use a bare `-e CLAUDE_API_KEY` (no value) with the variable set in your shell:
+Podman copies it from there, which keeps the key out of your shell history. Don't use
+`--env-file .env`: it is written for `go run` (its `DB_PATH`, `PORT` and the like are wrong inside
+the container), and Podman's env-file reader keeps quotes as part of the value.
+
+Ctrl+C stops it; `--rm` removes the container, while the volume
 keeps its accounts and cards for the next run. Delete it when you are done:
 
 ```bash
