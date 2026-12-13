@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -475,6 +476,43 @@ func (s *Server) handleCardAssist(w http.ResponseWriter, r *http.Request) {
 	changed := applyRevision(&d, rev)
 	d.Notice = plural(changed, "field", "fields") + " updated. Review below, then save."
 	d.Instruction = ""
+	s.fragment(w, http.StatusOK, "card_content_fields", d)
+}
+
+// noteWrapWidth is the column the card form's "Wrap" button fills notes to.
+const noteWrapWidth = 80
+
+// handleCardWrapNote rewraps the note's markdown source at noteWrapWidth and
+// re-renders the content fields, like POST /cards/assist but with no AI call
+// and no store write (only the deck lookup for the headings): nothing is saved
+// until the form is submitted. markdown.Wrap refuses any rewrap that would
+// change how the note renders, so the button can only ever touch line breaks.
+// Every branch answers 200 so htmx swaps the message in.
+func (s *Server) handleCardWrapNote(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4*maxPreviewField)
+	d := cardContentData{
+		Front: r.FormValue("front"),
+		Back:  r.FormValue("back"),
+		Note:  strings.ReplaceAll(r.FormValue("note"), "\r\n", "\n"),
+		// Wrapping doesn't use the assist instruction, so keep it.
+		Instruction: formStr(r, "instruction"),
+	}
+	d.FrontHeading, d.BackHeading = s.formSideHeadings(r)
+	if strings.TrimSpace(d.Note) == "" {
+		d.Error = "There's no note to wrap yet."
+		s.fragment(w, http.StatusOK, "card_content_fields", d)
+		return
+	}
+	wrapped, ok := markdown.Wrap(d.Note, noteWrapWidth)
+	switch {
+	case !ok:
+		d.Error = "Couldn't rewrap this note without changing how it renders, so it was left as is."
+	case wrapped == d.Note:
+		d.Notice = fmt.Sprintf("Note already fits within %d columns.", noteWrapWidth)
+	default:
+		d.Note = wrapped
+		d.Notice = fmt.Sprintf("Note rewrapped to %d columns. Review below, then save.", noteWrapWidth)
+	}
 	s.fragment(w, http.StatusOK, "card_content_fields", d)
 }
 

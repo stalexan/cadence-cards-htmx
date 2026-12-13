@@ -890,6 +890,64 @@ func TestCardAssistRequiresInstruction(t *testing.T) {
 	}
 }
 
+// The Wrap button reflows the note's source and touches nothing else: front
+// and back come back as typed, the assist instruction is kept (wrapping does
+// not use it up), and the CRLF a browser submits is normalized.
+func TestCardWrapNote(t *testing.T) {
+	app := newTestApp(t, stubAI{})
+	app.login("t@example.com")
+
+	long := strings.TrimSpace(strings.Repeat("Spaced repetition schedules each review just before you forget. ", 3))
+	w := app.do("POST", "/cards/wrap-note", url.Values{
+		"instruction": {"make it shorter"},
+		"front":       {"a very long front that is not a note and must not be wrapped by this button at all"},
+		"back":        {"back"},
+		"note":        {long + "\r\n\r\nsecond\r\nparagraph"},
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("wrap-note = %d, want 200", w.Code)
+	}
+	body := w.Body.String()
+	want := "Spaced repetition schedules each review just before you forget. Spaced\n" +
+		"repetition schedules each review just before you forget. Spaced repetition\n" +
+		"schedules each review just before you forget.\n\nsecond paragraph</textarea>"
+	if !strings.Contains(body, want) {
+		t.Errorf("note not rewrapped; body: %.1500s", body)
+	}
+	if !strings.Contains(body, ">a very long front that is not a note and must not be wrapped by this button at all</textarea>") {
+		t.Error("front was changed by a note-only action")
+	}
+	if !strings.Contains(body, "Note rewrapped to 80 columns") {
+		t.Error("notice missing")
+	}
+	if !strings.Contains(body, `name="instruction" value="make it shorter"`) {
+		t.Error("assist instruction not echoed back")
+	}
+
+	// A second press has nothing left to do.
+	w = app.do("POST", "/cards/wrap-note", url.Values{"front": {"f"}, "back": {"b"}, "note": {"short note"}})
+	if !strings.Contains(w.Body.String(), "Note already fits within 80 columns") {
+		t.Errorf("already-wrapped note not reported; body: %.600s", w.Body.String())
+	}
+}
+
+func TestCardWrapNoteBlank(t *testing.T) {
+	app := newTestApp(t, stubAI{})
+	app.login("t@example.com")
+
+	w := app.do("POST", "/cards/wrap-note", url.Values{"front": {"typed front"}, "back": {""}, "note": {"  "}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("blank note = %d, want 200", w.Code)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "no note to wrap") {
+		t.Errorf("no error bubble for a blank note; body: %.400s", body)
+	}
+	if !strings.Contains(body, ">typed front</textarea>") {
+		t.Error("typed values lost on the blank-note re-render")
+	}
+}
+
 // Assistance is optional sugar: when Claude is unreachable the fields must
 // come back intact with the failure as a bubble at 200, and the instruction
 // echoed so a retry costs nothing.

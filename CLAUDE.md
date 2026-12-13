@@ -164,7 +164,12 @@ and HTMX swapping fragments.
   destinations; this is the XSS boundary — do not change it. `PlainText` is the second entry
   point: it walks the parsed AST (never a regex, so a literal `*` in prose is never mistaken for
   emphasis) to reduce markdown to one line of visible text, for the card table cells and the
-  dashboard's activity list where rendered HTML would break the layout. Two consequences worth
+  dashboard's activity list where rendered HTML would break the layout. `Wrap` is the third: it
+  reflows only `Paragraph` nodes' source (list markers and `>` prefixes kept, continuation lines
+  hanging-indented, code spans and hard breaks intact, block-starting words like `-`/`1.`/`#` never
+  put at a line start) and **refuses** any result whose rendered HTML differs from the input's, so it
+  can only ever move soft line breaks. It backs the card form's "Wrap at 80 columns" button
+  (`POST /cards/wrap-note`, note only, nothing saved until submit). Two consequences worth
   knowing: card **search** (`store.ListCards`) still does `LIKE` against the raw source, so a
   phrase straddling markup won't match; and `img-src 'self' data:` means a remote image in a card
   never loads, leaving its alt text.

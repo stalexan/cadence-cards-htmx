@@ -116,6 +116,7 @@ func New(cfg config.Config, st *store.Store, ai AI) (*Server, http.Handler, erro
 	mux.HandleFunc("GET /cards/deck-options", auth(s.handleCardDeckOptions))
 	mux.HandleFunc("POST /cards/preview", auth(s.handleCardPreview))
 	mux.HandleFunc("POST /cards/assist", auth(s.handleCardAssist))
+	mux.HandleFunc("POST /cards/wrap-note", auth(s.handleCardWrapNote))
 	mux.HandleFunc("GET /cards/new", auth(s.handleCardNewPage))
 	mux.HandleFunc("POST /cards", auth(s.handleCardCreate))
 	mux.HandleFunc("GET /cards/{id}", auth(s.handleCardShow))

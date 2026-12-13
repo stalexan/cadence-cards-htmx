@@ -1,9 +1,10 @@
 {{/* The card's three markdown fields plus the assist box. Context:
      cardContentData.
 
-     Rendered three ways from one definition: by cards_form.html (create), by
-     the edit branch of cards_show.html, and by POST /cards/assist, which
-     returns this whole block with Claude's draft already in the textareas.
+     Rendered four ways from one definition: by cards_form.html (create), by
+     the edit branch of cards_show.html, by POST /cards/assist, which returns
+     this whole block with Claude's draft already in the textareas, and by
+     POST /cards/wrap-note, which returns it with the note rewrapped.
      Unlike topic suggest, assist may rewrite filled fields — that is what
      makes it iterative — so nothing outside this block (deck select, version
      input, priority, tags) may live inside the swap.
@@ -52,6 +53,12 @@
 <div class="field">
   <label class="label" for="f-note">Note</label>
   <textarea class="input textarea-tall" id="f-note" name="note" data-preview-source="#card-preview" rows="2" data-autoresize>{{.Note}}</textarea>
-  <p class="field-help">Optional extra context shown when the answer is revealed.</p>
+  <div class="field-help-row">
+    <p class="field-help">Optional extra context shown when the answer is revealed.</p>
+    <button type="button" class="btn btn-secondary btn-sm"
+            hx-post="/cards/wrap-note" hx-include="closest form"
+            hx-target="#card-content-fields" hx-swap="innerHTML"
+            hx-disabled-elt="this">Wrap at 80 columns</button>
+  </div>
 </div>
 {{end}}
