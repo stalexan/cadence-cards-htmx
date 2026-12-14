@@ -348,7 +348,7 @@ is the template for both places they come from:
 | `DB_PATH` | `/data/cadence.db` | app | The image sets the volume path. Set `./dev.db` locally. |
 | `AI_PROVIDER` | `anthropic` | app | `anthropic`, `mistral`, `openai`, or `openai-compatible` (any other server speaking the OpenAI chat-completions API — see [AI providers](#ai-providers)). |
 | `AI_API_KEY` | *(empty)* | app | Alias: `CLAUDE_API_KEY`. The AI features. Unset ⇒ they return error bubbles; the rest of the app works. Optional for `openai-compatible`, where a local server often needs none. |
-| `AI_MODEL` | per provider | app | Alias: `CLAUDE_MODEL`. Defaults: `claude-opus-5`, `mistral-medium-latest`, `gpt-5`; required for `openai-compatible`. |
+| `AI_MODEL` | per provider | app | Alias: `CLAUDE_MODEL`. Defaults: `claude-opus-5`, `mistral-large-latest`, `gpt-5`; required for `openai-compatible`. |
 | `AI_BASE_URL` | per provider | app | API root, up to and including `/v1`. Preset for `mistral` and `openai`; required for `openai-compatible`; rejected for `anthropic`. |
 | `AI_ASSISTANT_NAME` | per provider | app | What the UI calls the assistant ("Chat with …"): `Claude`, `Mistral`, `ChatGPT`, or `the assistant`. |
 | `AI_MAX_TOKENS` | `16000` | app | Alias: `CLAUDE_MAX_TOKENS`. Caps thinking **and** reply together, so leave headroom — a tight value truncates the answer. Must be ≥ 1. |
@@ -381,7 +381,7 @@ anything that speaks that API works:
 # Mistral
 AI_PROVIDER=mistral
 AI_API_KEY=...
-# AI_MODEL=mistral-medium-latest
+# AI_MODEL=mistral-large-latest
 # AI_QUESTION_MODEL=mistral-small-latest
 
 # A local Ollama (no key needed)

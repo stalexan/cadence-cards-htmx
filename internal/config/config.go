@@ -187,7 +187,7 @@ type providerPreset struct {
 
 var providerPresets = map[string]providerPreset{
 	ProviderAnthropic: {model: "claude-opus-5", assistant: "Claude"},
-	ProviderMistral:   {baseURL: "https://api.mistral.ai/v1", model: "mistral-medium-latest", assistant: "Mistral"},
+	ProviderMistral:   {baseURL: "https://api.mistral.ai/v1", model: "mistral-large-latest", assistant: "Mistral"},
 	ProviderOpenAI:    {baseURL: "https://api.openai.com/v1", model: "gpt-5", assistant: "ChatGPT"},
 	// No defaults to offer: the server and its models are the operator's.
 	ProviderOpenAICompatible: {assistant: "the assistant"},

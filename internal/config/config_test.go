@@ -105,7 +105,7 @@ func TestLoadProviderPresets(t *testing.T) {
 	cases := []struct {
 		provider, baseURL, model, assistant string
 	}{
-		{"mistral", "https://api.mistral.ai/v1", "mistral-medium-latest", "Mistral"},
+		{"mistral", "https://api.mistral.ai/v1", "mistral-large-latest", "Mistral"},
 		{"openai", "https://api.openai.com/v1", "gpt-5", "ChatGPT"},
 	}
 	for _, c := range cases {
